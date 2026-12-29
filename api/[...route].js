@@ -1,0 +1,188 @@
+const { wrpcCall, bytesToHex, hexToBytes, formatBlock, formatTx } = require("./_rpc");
+
+module.exports = async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") {
+    res.status(200).end();
+    return;
+  }
+
+  const urlPath = (req.url || "/").split("?")[0].replace(/^\/api/, "") || "/";
+  const parts = urlPath.split("/").filter(Boolean);
+
+  try {
+    // GET /info/blockdag
+    if (parts[0] === "info" && parts[1] === "blockdag") {
+      const r = await wrpcCall("GetBlockDagInfo");
+      const d = (r && r.GetBlockDagInfo) || {};
+      res.status(200).json({
+        networkName: d.network_name || "jio-testnet-10",
+        blockCount: String(d.virtual_daa_score || 0),
+        headerCount: String(d.virtual_daa_score || 0),
+        tipHashes: (d.tip_hashes || []).map(bytesToHex),
+        difficulty: d.difficulty_bits || 0,
+        pastMedianTime: String(Date.now()),
+        virtualParentHashes: (d.tip_hashes || []).map(bytesToHex),
+        pruningPointHash: bytesToHex(d.pruning_point_hash),
+        virtualDaaScore: String(d.virtual_daa_score || 0),
+      });
+      return;
+    }
+
+    // GET /info/jiopad or /info/jiod
+    if (parts[0] === "info" && (parts[1] === "jiopad" || parts[1] === "jiod")) {
+      const r = await wrpcCall("GetInfo");
+      const i = (r && r.GetInfo) || {};
+      res.status(200).json({
+        p2pId: i.p2p_id || "jiopad-node",
+        mempoolSize: String(i.mempool_size || 0),
+        serverVersion: i.server_version || "0.1.0",
+        isUtxoIndexed: Boolean(i.is_utxo_indexed),
+        isSynced: Boolean(i.is_synced),
+        networkName: i.network_name || "jio-testnet-10",
+      });
+      return;
+    }
+
+    // GET /info/coinsupply
+    if (parts[0] === "info" && parts[1] === "coinsupply") {
+      const r = await wrpcCall("GetCoinSupply");
+      const c = (r && r.GetCoinSupply) || {};
+      res.status(200).json({
+        circulatingSupply: String(c.circulating_sompi || 0),
+        maxSupply: String(c.max_sompi || 0),
+      });
+      return;
+    }
+
+    // GET /info/blockreward
+    if (parts[0] === "info" && parts[1] === "blockreward") {
+      const r = await wrpcCall("GetBlockReward");
+      const b = (r && r.GetBlockReward) || {};
+      res.status(200).json({
+        blockreward: Number(b.block_reward_sompi || 0) / 1e8,
+      });
+      return;
+    }
+
+    // GET /info/halving
+    if (parts[0] === "info" && parts[1] === "halving") {
+      const r = await wrpcCall("GetHalving");
+      const h = (r && r.GetHalving) || {};
+      res.status(200).json({
+        nextHalvingTimestamp: h.next_halving_timestamp || 0,
+        nextHalvingDate: h.next_halving_timestamp
+          ? new Date(h.next_halving_timestamp * 1000).toISOString()
+          : "",
+        nextHalvingAmount: Number(h.next_halving_amount_sompi || 0) / 1e8,
+      });
+      return;
+    }
+
+    // GET /info/fee-estimate
+    if (parts[0] === "info" && parts[1] === "fee-estimate") {
+      const r = await wrpcCall("GetFeeEstimate");
+      res.status(200).json((r && r.GetFeeEstimate && r.GetFeeEstimate.estimate) || {});
+      return;
+    }
+
+    // GET /info/hashrate & /info/hashrate/max & /info/market-data
+    if (parts[0] === "info" && parts[1] === "hashrate") {
+      res.status(200).json({ hashrate: 0 });
+      return;
+    }
+    if (parts[0] === "info" && parts[1] === "market-data") {
+      res.status(200).json({ price: 0, marketCap: 0 });
+      return;
+    }
+
+    // GET /blocks/:hash
+    if (parts[0] === "blocks" && parts[1]) {
+      const r = await wrpcCall({
+        GetBlock: { hash: hexToBytes(parts[1]), include_transactions: true },
+      });
+      const blk = r && r.GetBlock && r.GetBlock.block;
+      if (!blk) {
+        res.status(404).json({ error: "Block not found" });
+        return;
+      }
+      res.status(200).json(formatBlock(blk));
+      return;
+    }
+
+    // POST /transactions/search
+    if (parts[0] === "transactions" && parts[1] === "search" && req.method === "POST") {
+      const ids = (req.body && req.body.transactionIds) || [];
+      const results = await Promise.all(
+        ids.slice(0, 20).map(async (id) => {
+          const r = await wrpcCall({ GetTransaction: { transaction_id: hexToBytes(id) } }).catch(() => null);
+          return r && r.GetTransaction && r.GetTransaction.transaction
+            ? formatTx(r.GetTransaction.transaction)
+            : null;
+        })
+      );
+      res.status(200).json(results.filter(Boolean));
+      return;
+    }
+
+    // GET /transactions/:id
+    if (parts[0] === "transactions" && parts[1]) {
+      const r = await wrpcCall({
+        GetTransaction: { transaction_id: hexToBytes(parts[1]) },
+      });
+      const tx = r && r.GetTransaction && r.GetTransaction.transaction;
+      if (!tx) {
+        res.status(404).json({ error: "Transaction not found" });
+        return;
+      }
+      res.status(200).json(formatTx(tx));
+      return;
+    }
+
+    // GET /addresses/:addr/...
+    if (parts[0] === "addresses" && parts[1]) {
+      const addr = decodeURIComponent(parts[1]);
+      const sub = parts[2];
+      if (sub === "balance") {
+        const r = await wrpcCall({ GetBalancesByAddresses: { addresses: [addr] } });
+        const entries = (r && r.GetBalancesByAddresses && r.GetBalancesByAddresses.entries) || [];
+        res.status(200).json({ address: addr, balance: entries[0] ? entries[0].balance : 0 });
+        return;
+      }
+      if (sub === "utxos") {
+        const r = await wrpcCall({ GetUtxosByAddresses: { addresses: [addr] } });
+        const entries = (r && r.GetUtxosByAddresses && r.GetUtxosByAddresses.entries) || [];
+        res.status(200).json(entries);
+        return;
+      }
+      if (sub === "transactions-count") {
+        const r = await wrpcCall({
+          GetTransactionsByAddresses: { addresses: [addr], limit: 1, offset: 0 },
+        });
+        const total = (r && r.GetTransactionsByAddresses && r.GetTransactionsByAddresses.total_count) || 0;
+        res.status(200).json({ total });
+        return;
+      }
+      if (sub === "full-transactions") {
+        const limit = parseInt((req.query && req.query.limit) || "20", 10);
+        const offset = parseInt((req.query && req.query.offset) || "0", 10);
+        const r = await wrpcCall({
+          GetTransactionsByAddresses: { addresses: [addr], limit, offset },
+        });
+        const entries = (r && r.GetTransactionsByAddresses && r.GetTransactionsByAddresses.entries) || [];
+        res.status(200).json(entries.map(formatTx));
+        return;
+      }
+      if (sub === "name") {
+        res.status(200).json({ address: addr, name: null });
+        return;
+      }
+    }
+
+    res.status(404).json({ error: `Not found: ${urlPath}` });
+  } catch (err) {
+    res.status(502).json({ error: String(err.message || err) });
+  }
+};
