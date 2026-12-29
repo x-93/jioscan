@@ -111,7 +111,25 @@ function App() {
             updatePrice()
         }, 60000);
 
-        // socketio
+        const fetchLive = () => {
+            fetch(`${API_SERVER}/live`, {
+                headers: { "Cache-Control": "no-cache" }
+            })
+                .then(r => r.ok ? r.json() : null)
+                .then(data => {
+                    if (!data) return;
+                    setIsConnected(true);
+                    if (Array.isArray(data.blocks)) setBlocks(data.blocks);
+                    if (typeof data.blueScore === "number") setBlueScore(data.blueScore);
+                    if (typeof data.mempool === "number") setMempool(data.mempool);
+                })
+                .catch(() => setIsConnected(false));
+        };
+
+        fetchLive();
+        const intervalLive = setInterval(fetchLive, 2500);
+
+        // socketio (when WS server is available)
         socket.on('connect', () => {
             setIsConnected(true);
             socket.emit('last-blocks', "")
@@ -119,15 +137,10 @@ function App() {
             socket.emit("join-room", "mempool")
         });
 
-        socket.on('disconnect', () => {
-            setIsConnected(false);
-        });
-
         socket.on('last-blocks', (e) => {
             setBlocks(e)
             socket.emit("join-room", "blocks")
         })
-
 
         socket.on('bluescore', (e) => {
             setBlueScore(e.blueScore)
@@ -142,6 +155,7 @@ function App() {
 
         return () => {
             clearInterval(intervalPrice);
+            clearInterval(intervalLive);
             socket.off('connect');
             socket.off('disconnect');
             socket.off('new-block');

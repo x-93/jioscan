@@ -13,6 +13,56 @@ module.exports = async function handler(req, res) {
   const parts = urlPath.split("/").filter(Boolean);
 
   try {
+    // GET /live (polling endpoint for latest blocks, txs, blueScore, mempool)
+    if (parts[0] === "live") {
+      const [dagResp, infoResp] = await Promise.all([
+        wrpcCall("GetBlockDagInfo"),
+        wrpcCall("GetInfo"),
+      ]);
+      const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
+      const info = (infoResp && infoResp.GetInfo) || {};
+      const blocks = [];
+      let curHash = dag.sink || (dag.tip_hashes && dag.tip_hashes[0]);
+      const seen = new Set();
+
+      for (let i = 0; i < 12 && curHash; i++) {
+        const hex = bytesToHex(curHash);
+        if (seen.has(hex)) break;
+        seen.add(hex);
+        const br = await wrpcCall({
+          GetBlock: { hash: curHash, include_transactions: true },
+        }).catch(() => null);
+        const blk = br && br.GetBlock && br.GetBlock.block;
+        if (!blk || !blk.header) break;
+        const h = blk.header;
+        const txs = (blk.transactions || []).map((t) => ({
+          txId: bytesToHex(t.id),
+          outputs: (t.outputs || []).map((out) => [
+            bytesToHex(out.scriptPublicKey && out.scriptPublicKey.script).slice(0, 42) || "coinbase",
+            Number(out.value || 0),
+          ]),
+        }));
+        blocks.push({
+          block_hash: hex,
+          timestamp: Number(h.timestamp || 0),
+          blueScore: Number(h.blueScore || h.daaScore || 0),
+          txCount: txs.length,
+          txs,
+        });
+        curHash =
+          Array.isArray(h.parentsByLevel) && h.parentsByLevel[0] && h.parentsByLevel[0][0]
+            ? h.parentsByLevel[0][0]
+            : null;
+      }
+
+      res.status(200).json({
+        blueScore: Number(dag.virtual_daa_score || (blocks[0] && blocks[0].blueScore) || 0),
+        mempool: Number(info.mempool_size || 0),
+        blocks,
+      });
+      return;
+    }
+
     // GET /info/blockdag
     if (parts[0] === "info" && parts[1] === "blockdag") {
       const r = await wrpcCall("GetBlockDagInfo");
