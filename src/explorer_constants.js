@@ -2,7 +2,7 @@ let SOCKET_SERVER = process.env.WS_SERVER || "ws://localhost:8080";
 let SUFFIX = ""
 let API_SERVER = process.env.REACT_APP_API_SERVER || "http://localhost:8080"
 let ADDRESS_PREFIX = "jio:"
-let JIO_UNIT = "KAS"
+let JIO_UNIT = "JIO"
 
 let BPS = 1
 
@@ -15,7 +15,7 @@ switch (process.env.REACT_APP_NETWORK) {
             API_SERVER = "http://localhost:8080"
         }
         SUFFIX = " TN10"
-        JIO_UNIT = "TKAS"
+        JIO_UNIT = "JIO"
         break;
     case "testnet-11":
         SOCKET_SERVER = "ws://localhost:8080";
@@ -24,7 +24,7 @@ switch (process.env.REACT_APP_NETWORK) {
             API_SERVER = "http://localhost:8080"
         }
         SUFFIX = " TN11"
-        JIO_UNIT = "TKAS"
+        JIO_UNIT = "JIO"
         BPS = 10
         break;
 

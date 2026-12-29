@@ -59,6 +59,42 @@ function wrpcCall(payload, timeoutMs = 6000) {
   });
 }
 
+function formatBlockTx(tx) {
+  if (!tx) return null;
+  const txId = bytesToHex(tx.id);
+  return {
+    version: tx.version || 0,
+    inputs: (tx.inputs || []).map((inp) => ({
+      previousOutpoint: {
+        transactionId: bytesToHex(inp.previousOutpoint && inp.previousOutpoint.transactionId),
+        index: Number((inp.previousOutpoint && inp.previousOutpoint.index) || 0),
+      },
+      signatureScript: bytesToHex(inp.signatureScript),
+      sigOpCount: Number(inp.sigOpCount || 0),
+    })),
+    outputs: (tx.outputs || []).map((out) => ({
+      amount: String(out.value || 0),
+      scriptPublicKey: {
+        version: (out.scriptPublicKey && out.scriptPublicKey.version) || 0,
+        scriptPublicKey: bytesToHex(out.scriptPublicKey && out.scriptPublicKey.script),
+      },
+      verboseData: {
+        scriptPublicKeyType: "pubkey",
+        scriptPublicKeyAddress:
+          bytesToHex(out.scriptPublicKey && out.scriptPublicKey.script).slice(0, 42) || "",
+      },
+    })),
+    lockTime: String(tx.lockTime || 0),
+    subnetworkId: bytesToHex(tx.subnetworkId),
+    gas: String(tx.gas || 0),
+    payload: bytesToHex(tx.payload),
+    verboseData: {
+      transactionId: txId,
+      hash: txId,
+    },
+  };
+}
+
 function formatBlock(blk) {
   if (!blk || !blk.header) return null;
   const h = blk.header;
@@ -66,6 +102,7 @@ function formatBlock(blk) {
     Array.isArray(h.parentsByLevel) && h.parentsByLevel[0]
       ? h.parentsByLevel[0].map(bytesToHex)
       : [];
+  const txs = (blk.transactions || []).map(formatBlockTx);
   return {
     header: {
       version: h.version,
@@ -81,14 +118,21 @@ function formatBlock(blk) {
       pruningPoint: bytesToHex(h.pruningPoint),
       parents: [{ parentHashes: parents }],
     },
-    transactions: (blk.transactions || []).map(formatTx),
+    transactions: txs,
     verboseData: {
       hash: bytesToHex(h.hash),
       difficulty: 1,
       selectedParentHash: parents[0] || "",
-      transactionIds: (blk.transactions || []).map((t) => bytesToHex(t.id)),
+      transactionIds: txs.map((t) => t.verboseData.transactionId),
       blueScore: String(h.blueScore || 0),
       isChainBlock: true,
+    },
+    extra: {
+      color: "blue",
+      minerAddress:
+        (txs[0] && txs[0].outputs && txs[0].outputs[0] && txs[0].outputs[0].verboseData.scriptPublicKeyAddress) ||
+        "jiopad-miner",
+      minerInfo: "jiopad-node",
     },
   };
 }

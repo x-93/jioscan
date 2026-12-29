@@ -134,13 +134,47 @@ module.exports = async function handler(req, res) {
     // GET /info/fee-estimate
     if (parts[0] === "info" && parts[1] === "fee-estimate") {
       const r = await wrpcCall("GetFeeEstimate");
-      res.status(200).json((r && r.GetFeeEstimate && r.GetFeeEstimate.estimate) || {});
+      const est = (r && r.GetFeeEstimate && r.GetFeeEstimate.estimate) || {};
+      const pb = est.priorityBucket || est.priority_bucket || { feerate: 1, estimatedSeconds: 1 };
+      const nb = est.normalBuckets || est.normal_buckets || [{ feerate: 1, estimatedSeconds: 2 }];
+      const lb = est.lowBuckets || est.low_buckets || [{ feerate: 1, estimatedSeconds: 5 }];
+      res.status(200).json({
+        priorityBucket: {
+          feerate: Number(pb.feerate || 1),
+          estimatedSeconds: Number(pb.estimatedSeconds || pb.estimated_seconds || 1),
+        },
+        normalBuckets: nb.map((b) => ({
+          feerate: Number(b.feerate || 1),
+          estimatedSeconds: Number(b.estimatedSeconds || b.estimated_seconds || 2),
+        })),
+        lowBuckets: lb.map((b) => ({
+          feerate: Number(b.feerate || 1),
+          estimatedSeconds: Number(b.estimatedSeconds || b.estimated_seconds || 5),
+        })),
+      });
       return;
     }
 
     // GET /info/hashrate & /info/hashrate/max & /info/market-data
+    if (parts[0] === "info" && parts[1] === "hashrate" && parts[2] === "max") {
+      const dagResp = await wrpcCall("GetBlockDagInfo").catch(() => null);
+      const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
+      const sink = dag.sink || (dag.tip_hashes && dag.tip_hashes[0]);
+      let ts = Date.now();
+      if (sink) {
+        const br = await wrpcCall({ GetBlock: { hash: sink, include_transactions: false } }).catch(() => null);
+        if (br && br.GetBlock && br.GetBlock.block && br.GetBlock.block.header) {
+          ts = Number(br.GetBlock.block.header.timestamp || ts);
+        }
+      }
+      res.status(200).json({
+        hashrate: 0.000001,
+        blockheader: { timestamp: ts },
+      });
+      return;
+    }
     if (parts[0] === "info" && parts[1] === "hashrate") {
-      res.status(200).json({ hashrate: 0 });
+      res.status(200).json({ hashrate: 0.000001 });
       return;
     }
     if (parts[0] === "info" && parts[1] === "market-data") {
