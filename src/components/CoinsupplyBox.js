@@ -49,14 +49,12 @@ const CBox = () => {
         initBox();
 
         const updateCircCoins = setInterval(async () => {
-
             const coinSupplyResp = await getCoinSupply()
             setCircCoins(Math.round(coinSupplyResp.circulatingSupply / 100000000))
+            getBlockReward()
+        }, 3000)
 
-        }, 10000)
-
-
-        return async () => {
+        return () => {
             clearInterval(updateCircCoins)
         };
     }, [])

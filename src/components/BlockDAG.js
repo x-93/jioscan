@@ -47,21 +47,21 @@ const BlockDAGBox = () => {
             const hashrate = await getHashrate()
             setHashrate(hashrate.hashrate * 1000 * 1000 * 1000 * 1000)
             localStorage.setItem("cacheHashrate", hashrate.hashrate)
-        }, 60000)
+            const hashrateMax = await getHashrateMax()
+            setMaxHashrate(hashrateMax.hashrate * 1000 * 1000 * 1000 * 1000)
+            setMaxHashrateTimestamp(hashrateMax.blockheader.timestamp)
+        }, 3000)
 
         const updateInterval2 = setInterval(async () => {
             const feeEstimate = await getFeeEstimate()
-            const jiopadInfo = await getJiopadInfo()
             setFeerate(feeEstimate.normalBuckets[0].feerate)
             localStorage.setItem("feerate", feeEstimate.priorityBucket.feerate)
-            // setMempool(jiopadInfo.mempoolSize)
-            // localStorage.setItem("mempool", jiopadInfo.mempoolSize)
-        }, 5000)
+        }, 3000)
 
-        return (async () => {
+        return () => {
             clearInterval(updateInterval)
             clearInterval(updateInterval2)
-        })
+        }
     }, [])
 
 

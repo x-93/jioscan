@@ -68,9 +68,6 @@ function Dashboard() {
                         <Col md={12}
                             className='d-flex flex-row justify-content-start text-light d-xs-none align-items-center'>
                             <img className="big-jio-icon" src="/k-icon-glow.png" />
-                            <div className="bigfont kas-badge">
-                                JIO<br />EXPLORER{SUFFIX}
-                            </div>
                         </Col>
                     </Row>
                     <Row>
