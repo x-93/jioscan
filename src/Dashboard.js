@@ -62,29 +62,6 @@ function Dashboard() {
                 <Modal.Body className="d-flex flex-row justify-content-center" style={{ backgroundColor: "#181D30" }}>
                     <Spinner animation="border" variant="primary" size="xl" /></Modal.Body>
             </Modal>
-            <div className="row1">
-                <Container className="firstRow webpage" fluid>
-                    <Row>
-                        <Col md={12}
-                            className='d-flex flex-row justify-content-start text-light d-xs-none align-items-center'>
-                            <img className="big-jio-icon" src="/k-icon-glow.png" />
-                        </Col>
-                    </Row>
-                    <Row>
-                        <Col xs={11}>
-                            <Form onSubmit={search}>
-                                <InputGroup className="ms-md-5 mt-5 me-5 dashboard-search-box">
-                                    <Form.Control className="bg-light text-dark shadow-none" name="searchInput"
-                                        type="text" placeholder={`Search for ${ADDRESS_PREFIX}address or block`} />
-                                    <Button type="submit" className="shadow-none searchButton" variant="dark"><i
-                                        className='fa fa-search' /></Button>
-                                </InputGroup>
-                            </Form>
-                        </Col>
-                    </Row>
-                </Container>
-
-            </div>
             <div className="row2">
                 <Container className="secondRow webpage" fluid>
                     <Row>

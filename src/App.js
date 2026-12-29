@@ -200,7 +200,7 @@ function App() {
 
                                     <Navbar.Toggle aria-controls="responsive-navbar-nav" />
                                     <Navbar.Collapse id="responsive-navbar-nav">
-                                        <Nav className="me-auto">
+                                        <Nav className="me-3">
                                             <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
                                                 to={`/`}>Dashboard</NavLink></Nav.Item>
                                             <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
@@ -208,17 +208,9 @@ function App() {
                                             <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
                                                 to={`/txs`}>Transactions</NavLink></Nav.Item>
                                         </Nav>
-                                        <div className='ms-auto navbar-price'>${price} <span
-                                            className="text-light">/ {JIO_UNIT}</span></div>
-                                    </Navbar.Collapse>
-                                </Container>
-                            </Navbar>
-                            <div className="search-row">
-                                <Container className="webpage" hidden={location.pathname == "/"}>
-                                    <Row><Col xs={12}>
-                                        <Form onSubmit={search} className="">
-                                            <InputGroup className="mt-4 mb-4 search-box-group">
-                                                <Form.Control className="d-inline-block bg-light text-dark shadow-none"
+                                        <Form onSubmit={search} className="flex-grow-1 mx-md-3 my-2 my-md-0" style={{ maxWidth: "460px" }}>
+                                            <InputGroup className="search-box-group">
+                                                <Form.Control className="bg-light text-dark shadow-none"
                                                     name="searchbox" id="search-box-high" type="text"
                                                     placeholder={`Search for ${ADDRESS_PREFIX}address or block`} />
                                                 <Button type="submit" className="shadow-none searchButton"
@@ -226,9 +218,11 @@ function App() {
                                                         className='fa fa-search' /></Button>
                                             </InputGroup>
                                         </Form>
-                                    </Col></Row>
+                                        <div className='ms-auto navbar-price'>${price} <span
+                                            className="text-light">/ {JIO_UNIT}</span></div>
+                                    </Navbar.Collapse>
                                 </Container>
-                            </div>
+                            </Navbar>
                             <Routes>
                                 <Route path="/" element={<Dashboard />} />
                                 <Route path="/blocks" element={<BlocksPage />} />
