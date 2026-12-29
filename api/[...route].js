@@ -1,5 +1,8 @@
 const { wrpcCall, bytesToHex, hexToBytes, formatBlock, formatTx } = require("./_rpc");
 
+// In-memory block cache for warm serverless invocations so /api/live only fetches new blocks.
+const liveBlockCache = new Map();
+
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
@@ -15,6 +18,7 @@ module.exports = async function handler(req, res) {
   try {
     // GET /live (polling endpoint for latest blocks, txs, blueScore, mempool)
     if (parts[0] === "live") {
+      res.setHeader("Cache-Control", "s-maxage=2, stale-while-revalidate=2");
       const [dagResp, infoResp] = await Promise.all([
         wrpcCall("GetBlockDagInfo"),
         wrpcCall("GetInfo"),
@@ -29,6 +33,14 @@ module.exports = async function handler(req, res) {
         const hex = bytesToHex(curHash);
         if (seen.has(hex)) break;
         seen.add(hex);
+
+        const cached = liveBlockCache.get(hex);
+        if (cached) {
+          blocks.push(cached.block);
+          curHash = cached.parentHash;
+          continue;
+        }
+
         const br = await wrpcCall({
           GetBlock: { hash: curHash, include_transactions: true },
         }).catch(() => null);
@@ -42,17 +54,26 @@ module.exports = async function handler(req, res) {
             Number(out.value || 0),
           ]),
         }));
-        blocks.push({
+        const formatted = {
           block_hash: hex,
           timestamp: Number(h.timestamp || 0),
           blueScore: Number(h.blueScore || h.daaScore || 0),
           txCount: txs.length,
           txs,
-        });
-        curHash =
+        };
+        const parentHash =
           Array.isArray(h.parentsByLevel) && h.parentsByLevel[0] && h.parentsByLevel[0][0]
             ? h.parentsByLevel[0][0]
             : null;
+
+        liveBlockCache.set(hex, { block: formatted, parentHash });
+        if (liveBlockCache.size > 40) {
+          const oldestKey = liveBlockCache.keys().next().value;
+          liveBlockCache.delete(oldestKey);
+        }
+
+        blocks.push(formatted);
+        curHash = parentHash;
       }
 
       res.status(200).json({
