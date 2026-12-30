@@ -1,4 +1,20 @@
-const { wrpcCall, bytesToHex, hexToBytes, formatBlock, formatTx } = require("./_rpc");
+const { wrpcCall, bytesToHex, hexToBytes, formatBlock, formatTx, buildDagWindow } = require("./_rpc");
+
+const isZeroHash = (h) => !h || /^0+$/.test(bytesToHex(h));
+
+function getDagSeeds(dag) {
+  const seeds = [];
+  if (!isZeroHash(dag.sink)) seeds.push(dag.sink);
+  if (Array.isArray(dag.tip_hashes)) {
+    for (const t of dag.tip_hashes) {
+      if (!isZeroHash(t)) seeds.push(t);
+    }
+  }
+  if (seeds.length === 0 && !isZeroHash(dag.pruning_point_hash)) {
+    seeds.push(dag.pruning_point_hash);
+  }
+  return seeds;
+}
 
 // In-memory block cache for warm serverless invocations so /api/live only fetches new blocks.
 const liveBlockCache = new Map();
@@ -84,6 +100,54 @@ module.exports = async function handler(req, res) {
         mempool: Number(info.mempool_size || 0),
         blocks,
       });
+      return;
+    }
+
+    // JGI: GET /appConfig
+    if (parts[0] === "appConfig") {
+      res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=60");
+      const infoResp = await wrpcCall("GetInfo");
+      const info = (infoResp && infoResp.GetInfo) || {};
+      res.status(200).json({
+        jiopadVersion: info.server_version || "0.1.0",
+        processingVersion: "wrpc-direct-1.0",
+        network: info.network_name || "jio-testnet-10",
+        apiVersion: "1.0.0",
+      });
+      return;
+    }
+
+    // JGI: GET /head | /blocksBetweenHeights | /blockDAAScore
+    if (parts[0] === "head" || parts[0] === "blocksBetweenHeights" || parts[0] === "blockDAAScore") {
+      res.setHeader("Cache-Control", "s-maxage=1, stale-while-revalidate=2");
+      const diff =
+        parts[0] === "blocksBetweenHeights"
+          ? Math.max(1, parseInt((req.query && req.query.endHeight) || "20", 10) - parseInt((req.query && req.query.startHeight) || "0", 10))
+          : parseInt((req.query && req.query.heightDifference) || "20", 10);
+      const dagResp = await wrpcCall("GetBlockDagInfo");
+      const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
+      const data = await buildDagWindow(getDagSeeds(dag), diff);
+      res.status(200).json(data);
+      return;
+    }
+
+    // JGI: GET /blockHash
+    if (parts[0] === "blockHash") {
+      const blockHash = req.query && req.query.blockHash;
+      if (!blockHash) {
+        res.status(400).json({ error: "missing parameter: blockHash" });
+        return;
+      }
+      res.setHeader("Cache-Control", "s-maxage=10, stale-while-revalidate=30");
+      const heightDifference = parseInt((req.query && req.query.heightDifference) || "20", 10);
+      const data = await buildDagWindow([hexToBytes(blockHash)], heightDifference);
+      res.status(200).json(data);
+      return;
+    }
+
+    // JGI: GET /blockHashesByIds
+    if (parts[0] === "blockHashesByIds") {
+      res.status(200).json([]);
       return;
     }
 

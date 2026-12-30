@@ -2,6 +2,7 @@ const net = require("net");
 
 const RPC_HOST = process.env.JIOPAD_RPC_HOST || "82.67.67.39";
 const RPC_PORT = parseInt(process.env.JIOPAD_RPC_PORT || "17110", 10);
+const dagBlockCache = new Map();
 
 function bytesToHex(arr) {
   if (!Array.isArray(arr)) return String(arr || "");
@@ -163,10 +164,146 @@ function formatTx(tx) {
   };
 }
 
+async function fetchDagBlock(hashBytes) {
+  const hex = bytesToHex(hashBytes);
+  const cached = dagBlockCache.get(hex);
+  if (cached) return cached;
+  const resp = await wrpcCall({
+    GetBlock: { hash: hashBytes, include_transactions: false },
+  });
+  const blk = resp && resp.GetBlock ? resp.GetBlock.block : null;
+  if (blk && blk.header) {
+    dagBlockCache.set(hex, blk);
+    if (dagBlockCache.size > 200) {
+      dagBlockCache.delete(dagBlockCache.keys().next().value);
+    }
+  }
+  return blk;
+}
+
+async function buildDagWindow(seedHashesBytes, maxLevels) {
+  const levels = Math.max(1, Math.min(maxLevels || 20, 40));
+  const maxBlocks = Math.min(levels * 3, 60);
+  const visited = new Map();
+  const queue = [...seedHashesBytes];
+
+  while (queue.length > 0 && visited.size < maxBlocks) {
+    const batch = queue.splice(0, 6);
+    const results = await Promise.all(
+      batch.map((hb) => fetchDagBlock(hb).catch(() => null))
+    );
+    for (const blk of results) {
+      if (!blk || !blk.header) continue;
+      const hashHex = bytesToHex(blk.header.hash);
+      if (visited.has(hashHex)) continue;
+      visited.set(hashHex, blk);
+      const directParents =
+        Array.isArray(blk.header.parentsByLevel) && blk.header.parentsByLevel[0]
+          ? blk.header.parentsByLevel[0]
+          : [];
+      for (const p of directParents) {
+        const pHex = bytesToHex(p);
+        if (!visited.has(pHex)) {
+          queue.push(p);
+        }
+      }
+    }
+  }
+
+  const rawBlocks = Array.from(visited.values()).sort((a, b) => {
+    const ba = Number(a.header.blueScore || 0);
+    const bb = Number(b.header.blueScore || 0);
+    if (ba !== bb) return ba - bb;
+    return bytesToHex(a.header.hash).localeCompare(bytesToHex(b.header.hash));
+  });
+
+  const hashToId = new Map();
+  rawBlocks.forEach((blk, idx) => {
+    hashToId.set(bytesToHex(blk.header.hash), idx + 1);
+  });
+
+  const vspcSet = new Set();
+  let curHex = seedHashesBytes.length > 0 ? bytesToHex(seedHashesBytes[0]) : null;
+  while (curHex && visited.has(curHex) && !vspcSet.has(curHex)) {
+    vspcSet.add(curHex);
+    const blk = visited.get(curHex);
+    const p0 =
+      Array.isArray(blk.header.parentsByLevel) &&
+      blk.header.parentsByLevel[0] &&
+      blk.header.parentsByLevel[0][0]
+        ? bytesToHex(blk.header.parentsByLevel[0][0])
+        : null;
+    curHex = p0;
+  }
+
+  const heightGroupCounts = new Map();
+  const blockHeightGroupIndex = new Map();
+  for (const blk of rawBlocks) {
+    const h = Number(blk.header.blueScore || 0);
+    const idx = heightGroupCounts.get(h) || 0;
+    blockHeightGroupIndex.set(bytesToHex(blk.header.hash), idx);
+    heightGroupCounts.set(h, idx + 1);
+  }
+
+  const blocks = rawBlocks.map((blk) => {
+    const hashHex = bytesToHex(blk.header.hash);
+    const id = hashToId.get(hashHex);
+    const height = Number(blk.header.blueScore || 0);
+    const directParents =
+      Array.isArray(blk.header.parentsByLevel) && blk.header.parentsByLevel[0]
+        ? blk.header.parentsByLevel[0]
+        : [];
+    const parentIds = directParents
+      .map((p) => hashToId.get(bytesToHex(p)))
+      .filter((pid) => pid !== undefined);
+    const selectedParentId = parentIds.length > 0 ? parentIds[0] : null;
+    const isVspc = vspcSet.has(hashHex);
+
+    return {
+      id,
+      blockHash: hashHex,
+      timestamp: Number(blk.header.timestamp || 0),
+      parentIds,
+      height,
+      daaScore: Number(blk.header.daaScore || 0),
+      heightGroupIndex: blockHeightGroupIndex.get(hashHex) || 0,
+      selectedParentId,
+      color: isVspc ? "blue" : "gray",
+      isInVirtualSelectedParentChain: isVspc,
+      mergeSetRedIds: [],
+      mergeSetBlueIds: parentIds,
+    };
+  });
+
+  const blockById = new Map(blocks.map((b) => [b.id, b]));
+  const edges = [];
+  for (const b of blocks) {
+    for (const pid of b.parentIds) {
+      const p = blockById.get(pid);
+      if (!p) continue;
+      edges.push({
+        fromBlockId: b.id,
+        toBlockId: p.id,
+        fromHeight: b.height,
+        toHeight: p.height,
+        fromHeightGroupIndex: b.heightGroupIndex,
+        toHeightGroupIndex: p.heightGroupIndex,
+      });
+    }
+  }
+
+  const heightGroups = Array.from(heightGroupCounts.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([height, size]) => ({ height, size }));
+
+  return { blocks, edges, heightGroups };
+}
+
 module.exports = {
   wrpcCall,
   bytesToHex,
   hexToBytes,
   formatBlock,
   formatTx,
+  buildDagWindow,
 };

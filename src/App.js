@@ -19,6 +19,7 @@ import NotFound from './components/NotFound';
 import PriceContext from './components/PriceContext';
 import TransactionInfo from './components/TransactionInfo';
 import TxPage from './components/TxPage';
+import DagPage from './jgi/DagPage';
 import Dashboard from './Dashboard';
 import { getBlock } from './jio-api-client';
 import { ADDRESS_PREFIX, API_SERVER, JIO_UNIT, SOCKET_SERVER, SUFFIX } from "./explorer_constants";
@@ -207,6 +208,8 @@ function App() {
                                                 to={`/blocks`}>Blocks</NavLink></Nav.Item>
                                             <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
                                                 to={`/txs`}>Transactions</NavLink></Nav.Item>
+                                            <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
+                                                to={`/dag`}>DAG</NavLink></Nav.Item>
                                         </Nav>
                                         <Form onSubmit={search} className="flex-grow-1 mx-md-3 my-2 my-md-0" style={{ maxWidth: "460px" }}>
                                             <InputGroup className="search-box-group">
@@ -231,6 +234,7 @@ function App() {
                                 <Route path="/addresses/:addr" element={<AddressInfoPage />} />
                                 <Route path="/txs" element={<TxPage />} />
                                 <Route path="/txs/:id" element={<TransactionInfo />} />
+                                <Route path="/dag" element={<DagPage />} />
                                 <Route path="*" element={<NotFound />} />
                             </Routes>
                             {/* <div className="alpha">ALPHA VERSION</div> */}
