@@ -2,7 +2,107 @@ const net = require("net");
 
 const RPC_HOST = process.env.JIOPAD_RPC_HOST || "82.67.67.39";
 const RPC_PORT = parseInt(process.env.JIOPAD_RPC_PORT || "17110", 10);
+const NETWORK = (process.env.REACT_APP_NETWORK || process.env.JIOPAD_NETWORK || "testnet-10").toLowerCase();
+const ADDRESS_HRP = NETWORK === "mainnet" ? "jio" : "jiotest";
 const dagBlockCache = new Map();
+
+const BECH32M_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+const BECH32M_CONST = 0x2bc830a3;
+
+function bech32Polymod(values) {
+  const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of values) {
+    const top = chk >>> 25;
+    chk = (((chk & 0x01ffffff) << 5) ^ v) >>> 0;
+    for (let i = 0; i < 5; i++) {
+      if ((top >>> i) & 1) {
+        chk = (chk ^ GEN[i]) >>> 0;
+      }
+    }
+  }
+  return chk >>> 0;
+}
+
+function bech32HrpExpand(hrp) {
+  const out = [];
+  for (let i = 0; i < hrp.length; i++) out.push(hrp.charCodeAt(i) >>> 5);
+  out.push(0);
+  for (let i = 0; i < hrp.length; i++) out.push(hrp.charCodeAt(i) & 0x1f);
+  return out;
+}
+
+function convertBits(data, fromBits, toBits, pad) {
+  let acc = 0;
+  let bits = 0;
+  const ret = [];
+  const maxv = (1 << toBits) - 1;
+  for (const value of data) {
+    acc = (acc << fromBits) | value;
+    bits += fromBits;
+    while (bits >= toBits) {
+      bits -= toBits;
+      ret.push((acc >>> bits) & maxv);
+    }
+  }
+  if (pad && bits > 0) {
+    ret.push((acc << (toBits - bits)) & maxv);
+  }
+  return ret;
+}
+
+function bech32mEncode(hrp, payloadBytes) {
+  const data5 = convertBits(payloadBytes, 8, 5, true);
+  const chkInput = [...bech32HrpExpand(hrp), ...data5, 0, 0, 0, 0, 0, 0];
+  const modVal = (bech32Polymod(chkInput) ^ BECH32M_CONST) >>> 0;
+  let out = hrp + ":";
+  for (const v of data5) out += BECH32M_CHARSET[v];
+  for (let i = 0; i < 6; i++) {
+    out += BECH32M_CHARSET[(modVal >>> (5 * (5 - i))) & 0x1f];
+  }
+  return out;
+}
+
+function toByteArray(val) {
+  if (Array.isArray(val)) return val;
+  if (Buffer.isBuffer(val)) return Array.from(val);
+  if (typeof val === "string" && /^[0-9a-fA-F]+$/.test(val) && val.length % 2 === 0) {
+    return Array.from(Buffer.from(val, "hex"));
+  }
+  return [];
+}
+
+function scriptToAddress(script, hrp = ADDRESS_HRP) {
+  const bytes = toByteArray(script);
+  if (bytes.length === 0) return "";
+  // pay_to_address_script for Version::PubKeyHashPQ (0x02): [0xaa, 0x20, <32 bytes>, 0xab]
+  if (bytes.length === 35 && bytes[0] === 0xaa && bytes[1] === 0x20 && bytes[34] === 0xab) {
+    return bech32mEncode(hrp, [0x02, ...bytes.slice(2, 34)]);
+  }
+  // pay_to_address_script for Version::PubKey (0x00): [0x20, <32 bytes>, op] or [0x21, <33 bytes>, op]
+  if (
+    (bytes.length === 34 && bytes[0] === 0x20) ||
+    (bytes.length === 35 && bytes[0] === 0x21)
+  ) {
+    return bech32mEncode(hrp, [0x00, ...bytes.slice(1, bytes.length - 1)]);
+  }
+  // Raw 32-byte commitment emitted by rusty-jio make_coinbase_data (Version::PubKeyHashPQ = 0x02)
+  if (bytes.length === 32) {
+    return bech32mEncode(hrp, [0x02, ...bytes]);
+  }
+  return bytesToHex(bytes).slice(0, 42);
+}
+
+function parseCoinbaseExtraData(payload) {
+  const bytes = toByteArray(payload);
+  // Coinbase payload: 8B blue_score + 8B subsidy + 2B spk_version + 1B spk_len + spk + extra_data
+  if (bytes.length < 19) return "";
+  const spkLen = bytes[18];
+  const extraOffset = 19 + spkLen;
+  if (bytes.length <= extraOffset) return "";
+  const raw = Buffer.from(bytes.slice(extraOffset)).toString("utf8");
+  return raw.replace(/[\x00-\x1f\x7f]/g, "").trim();
+}
 
 function bitsToDifficulty(bits) {
   const b = Number(bits || 0);
@@ -94,8 +194,7 @@ function formatBlockTx(tx) {
       },
       verboseData: {
         scriptPublicKeyType: "pubkey",
-        scriptPublicKeyAddress:
-          bytesToHex(out.scriptPublicKey && out.scriptPublicKey.script).slice(0, 42) || "",
+        scriptPublicKeyAddress: scriptToAddress(out.scriptPublicKey && out.scriptPublicKey.script),
       },
     })),
     lockTime: String(tx.lockTime || 0),
@@ -146,7 +245,10 @@ function formatBlock(blk) {
       minerAddress:
         (txs[0] && txs[0].outputs && txs[0].outputs[0] && txs[0].outputs[0].verboseData.scriptPublicKeyAddress) ||
         "jiopad-miner",
-      minerInfo: "jiopad-node",
+      minerInfo:
+        parseCoinbaseExtraData(
+          blk.transactions && blk.transactions[0] && blk.transactions[0].payload
+        ) || "jiopad-node",
     },
   };
 }
@@ -174,7 +276,7 @@ function formatTx(tx, extraMeta = {}) {
       index: idx,
       amount: Number(out.value || 0),
       script_public_key: bytesToHex(out.scriptPublicKey && out.scriptPublicKey.script),
-      script_public_key_address: "",
+      script_public_key_address: scriptToAddress(out.scriptPublicKey && out.scriptPublicKey.script),
       script_public_key_type: "pubkey",
     })),
   };
