@@ -26,7 +26,10 @@ module.exports = async function handler(req, res) {
       const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
       const info = (infoResp && infoResp.GetInfo) || {};
       const blocks = [];
-      let curHash = dag.sink || (dag.tip_hashes && dag.tip_hashes[0]);
+      const isZeroHash = (h) => !h || /^0+$/.test(bytesToHex(h));
+      let curHash = !isZeroHash(dag.sink)
+        ? dag.sink
+        : (!isZeroHash(dag.tip_hashes && dag.tip_hashes[0]) ? dag.tip_hashes[0] : dag.pruning_point_hash);
       const seen = new Set();
 
       for (let i = 0; i < 12 && curHash; i++) {

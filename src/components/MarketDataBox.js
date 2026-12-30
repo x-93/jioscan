@@ -1,78 +1,84 @@
 import { useContext, useEffect, useState } from "react";
-import { HiCurrencyDollar } from 'react-icons/hi';
-import { IoMdTrendingDown, IoMdTrendingUp } from 'react-icons/io';
-import { JIO_UNIT } from "../explorer_constants";
+import { FaTachometerAlt } from 'react-icons/fa';
+import { BPS, JIO_UNIT } from "../explorer_constants";
 import { numberWithCommas } from "../helper";
-import { getCoinSupply } from '../jio-api-client';
-import PriceContext from "./PriceContext";
+import { getCoinSupply, getJiopadInfo } from '../jio-api-client';
+import LastBlocksContext from "./LastBlocksContext";
+import MempoolContext from "./MempoolContext";
 
 
 const MarketDataBox = () => {
-    const [circCoinsMData, setCircCoinsMData] = useState("-");
-    const { price, marketData } = useContext(PriceContext);
+    const [maxSupply, setMaxSupply] = useState("-");
+    const [nodeInfo, setNodeInfo] = useState({});
+    const { blocks } = useContext(LastBlocksContext);
+    const { mempool } = useContext(MempoolContext);
 
-    const initBox = async () => {
-        const coin_supply = await getCoinSupply()
-        setCircCoinsMData(Math.round(parseFloat(coin_supply.circulatingSupply) / 100000000));
-    }
+    const refresh = async () => {
+        try {
+            const [supply, info] = await Promise.all([getCoinSupply(), getJiopadInfo()]);
+            if (supply && supply.maxSupply) {
+                setMaxSupply(numberWithCommas(Math.round(parseFloat(supply.maxSupply) / 100000000)));
+            }
+            if (info) {
+                setNodeInfo(info);
+            }
+        } catch (_) {}
+    };
 
     useEffect(() => {
-        initBox();
-    }, [])
+        refresh();
+        const t = setInterval(refresh, 3000);
+        return () => clearInterval(t);
+    }, []);
 
+    let tps = "0.00";
+    if (Array.isArray(blocks) && blocks.length >= 2) {
+        const sorted = [...blocks].sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+        const spanSec = Math.max(1, (Number(sorted[sorted.length - 1].timestamp) - Number(sorted[0].timestamp)) / 1000);
+        const totalTx = sorted.reduce((acc, b) => acc + Number(b.txCount || 0), 0);
+        tps = (totalTx / spanSec).toFixed(2);
+    }
 
     return <>
         <div className="cardBox mx-0">
             <table>
-                <tr>
-                    <td colSpan='2' className="text-center" style={{ "fontSize": "3.8rem" }}>
-                        <HiCurrencyDollar style={{ transform: "translateY(-10px)" }} />
-                        <div id="light1" className="cardLight" />
-                    </td>
-                </tr>
-                <tr>
-                    <td colSpan="2" className="text-center">
-                        <h3>Market data</h3>
-                    </td>
-                </tr>
-                <tr>
-                    <td className="cardBoxElement">Price</td>
-                    <td>$ {price} / {JIO_UNIT}</td>
-                </tr>
-                <tr>
-                    <td style={{ fontSize: "small" }} className="cardBoxElement" align="right">1h %</td>
-                    <td style={{ fontSize: "small" }} className="utxo-value-mono">
-                        {marketData?.price_change_percentage_1h_in_currency?.usd > 0 ?
-                            <IoMdTrendingUp color='#398851' /> : <IoMdTrendingDown color='#d63328' />}
-                        {marketData?.price_change_percentage_1h_in_currency?.usd?.toFixed(1)} %<br />
-                    </td>
-                </tr>
-                <tr>
-                    <td style={{ fontSize: "small" }} className="cardBoxElement" align="right">24h %</td>
-                    <td style={{ fontSize: "small" }} className="utxo-value-mono">
-                        {marketData?.price_change_percentage_24h > 0 ? <IoMdTrendingUp color='#398851' /> :
-                            <IoMdTrendingDown color='#d63328' />}
-                        {marketData?.price_change_percentage_24h?.toFixed(1)} %<br />
-                    </td>
-                </tr>
-                <tr>
-                    <td style={{ fontSize: "small" }} className="cardBoxElement" align="right">7d %</td>
-                    <td style={{ fontSize: "small" }} className="utxo-value-mono">
-                        {marketData?.price_change_percentage_7d > 0 ? <IoMdTrendingUp color='#398851' /> :
-                            <IoMdTrendingDown color='#d63328' />}
-                        {marketData?.price_change_percentage_7d?.toFixed(1)} %<br />
-                    </td>
-                </tr>
-                <tr>
-                    <td className="cardBoxElement">Volume</td>
-                    <td className="pt-1">$ {numberWithCommas(marketData?.total_volume?.usd)}</td>
-                </tr>
-                <tr>
-                    <td className="cardBoxElement">MCAP</td>
-                    <td className="pt-1">$ {(circCoinsMData * price / 1000000000).toFixed(2)} B <a
-                        href="https://www.coingecko.com/en/coins/jio" target="_blank" className="rank ms-1">Rank
-                        #{marketData?.market_cap_rank}</a></td>
-                </tr>
+                <tbody>
+                    <tr>
+                        <td colSpan='2' className="text-center" style={{ "fontSize": "3.8rem" }}>
+                            <FaTachometerAlt style={{ transform: "translateY(-10px)" }} />
+                            <div id="light1" className="cardLight" />
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colSpan="2" className="text-center">
+                            <h3>Network Stats</h3>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td className="cardBoxElement">Max Supply</td>
+                        <td className="pt-1">{maxSupply} {JIO_UNIT}</td>
+                    </tr>
+                    <tr>
+                        <td className="cardBoxElement">Target BPS</td>
+                        <td className="pt-1">{BPS} BPS</td>
+                    </tr>
+                    <tr>
+                        <td className="cardBoxElement">Live TPS</td>
+                        <td className="pt-1">{tps} TPS</td>
+                    </tr>
+                    <tr>
+                        <td className="cardBoxElement">Mempool</td>
+                        <td className="pt-1">{mempool ?? nodeInfo.mempoolSize ?? 0} txs</td>
+                    </tr>
+                    <tr>
+                        <td className="cardBoxElement">UTXO Index</td>
+                        <td className="pt-1">{nodeInfo.isUtxoIndexed ? "Enabled" : "Disabled"}</td>
+                    </tr>
+                    <tr>
+                        <td className="cardBoxElement">Node Sync</td>
+                        <td className="pt-1">{nodeInfo.isSynced ? "Synced" : "Syncing"} (v{nodeInfo.serverVersion || "0.1.0"})</td>
+                    </tr>
+                </tbody>
             </table>
         </div>
     </>
