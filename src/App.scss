@@ -33,6 +33,10 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: $superdark;
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba($color2, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 85% 20%, rgba($color3, 0.1) 0%, transparent 45%);
+  background-attachment: fixed;
   color: $color1;
 
   // Modern scrollbar styling
@@ -78,14 +82,48 @@ body {
 }
 
 .navbar-title {
-  opacity: 1;
-  transition: opacity 0.5s ease-out;
+  opacity: 1 !important;
+  transition: opacity 0.25s ease-out;
 }
 
-@include media-breakpoint-up(md) {
-  .navbar-title {
-    opacity: 0;
-    transition: opacity 0.5s ease-out;
+.navbar-nav .nav-link {
+  border-radius: 8px;
+  padding: 0.45rem 0.85rem !important;
+  transition: background-color 0.2s ease, color 0.2s ease;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: $color2 !important;
+  }
+
+  &.active {
+    background-color: rgba($color2, 0.14);
+    color: $color2 !important;
+    font-weight: 600;
+  }
+}
+
+.network-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: rgba($color2, 0.12);
+  border: 1px solid rgba($color2, 0.35);
+  color: $color2;
+  font-family: 'Roboto Mono', monospace;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: $color2;
+    box-shadow: 0 0 8px $color2;
   }
 }
 
@@ -106,8 +144,12 @@ body {
     background-color: rgba(255, 255, 255, 0.05) !important;
     color: $color1 !important;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    padding: 0.75rem 1.25rem;
+    padding: 0.6rem 1rem;
     transition: all 0.25s ease;
+
+    &::placeholder {
+      color: rgba($color1, 0.45);
+    }
 
     &:focus {
       border-color: rgba($color2, 0.5);
@@ -212,7 +254,7 @@ body {
 }
 
 @include media-breakpoint-down(md) {
-  .kas-badge {
+  .jio-badge {
     width: 0;
     height: 0;
     display: none;

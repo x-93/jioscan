@@ -25,12 +25,12 @@ const BlockLamp = (props) => {
     </OverlayTrigger>
 }
 
-const sompiOrKas = (inp) => {
+const sompiOrJio = (inp) => {
     console.log("in", inp)
     if (parseFloat(inp.toFixed(8)) < 0.00001) {
         return `${Math.round(inp * 100000000)} Sompi`
     } else {
-        return `${parseFloat(inp.toFixed(8))} {JIO_UNIT}`
+        return `${parseFloat(inp.toFixed(8))} ${JIO_UNIT}`
     }
 }
 

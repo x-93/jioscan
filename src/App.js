@@ -213,7 +213,7 @@ function App() {
                                         </Nav>
                                         <Form onSubmit={search} className="flex-grow-1 mx-md-3 my-2 my-md-0" style={{ maxWidth: "460px" }}>
                                             <InputGroup className="search-box-group">
-                                                <Form.Control className="bg-light text-dark shadow-none"
+                                                <Form.Control className="shadow-none"
                                                     name="searchbox" id="search-box-high" type="text"
                                                     placeholder={`Search for ${ADDRESS_PREFIX}address or block`} />
                                                 <Button type="submit" className="shadow-none searchButton"
@@ -221,8 +221,9 @@ function App() {
                                                         className='fa fa-search' /></Button>
                                             </InputGroup>
                                         </Form>
-                                        <div className='ms-auto navbar-price'>${price} <span
-                                            className="text-light">/ {JIO_UNIT}</span></div>
+                                        <div className='ms-auto d-none d-md-flex align-items-center'>
+                                            <span className="network-pill">jio-testnet-10</span>
+                                        </div>
                                     </Navbar.Collapse>
                                 </Container>
                             </Navbar>
