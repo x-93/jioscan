@@ -6,6 +6,11 @@ const NETWORK = (process.env.REACT_APP_NETWORK || process.env.JIOPAD_NETWORK || 
 const ADDRESS_HRP = NETWORK === "mainnet" ? "jio" : "jiotest";
 const dagBlockCache = new Map();
 
+function hashToStableId(hashHex) {
+  // Deterministic 48-bit positive safe integer from block hash so KGI sprite keys stay stable across polls.
+  return parseInt(String(hashHex || "").slice(0, 12), 16) || 1;
+}
+
 const BECH32M_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const BECH32M_CONST = 0x2bc830a3;
 
@@ -292,7 +297,7 @@ async function fetchDagBlock(hashBytes) {
   const blk = resp && resp.GetBlock ? resp.GetBlock.block : null;
   if (blk && blk.header) {
     dagBlockCache.set(hex, blk);
-    if (dagBlockCache.size > 200) {
+    if (dagBlockCache.size > 500) {
       dagBlockCache.delete(dagBlockCache.keys().next().value);
     }
   }
@@ -306,7 +311,7 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
   const queue = [...seedHashesBytes];
 
   while (queue.length > 0 && visited.size < maxBlocks) {
-    const batch = queue.splice(0, 6);
+    const batch = queue.splice(0, 12);
     const results = await Promise.all(
       batch.map((hb) => fetchDagBlock(hb).catch(() => null))
     );
@@ -336,8 +341,9 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
   });
 
   const hashToId = new Map();
-  rawBlocks.forEach((blk, idx) => {
-    hashToId.set(bytesToHex(blk.header.hash), idx + 1);
+  rawBlocks.forEach((blk) => {
+    const hashHex = bytesToHex(blk.header.hash);
+    hashToId.set(hashHex, hashToStableId(hashHex));
   });
 
   const vspcSet = new Set();

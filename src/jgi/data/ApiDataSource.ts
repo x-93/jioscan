@@ -41,7 +41,7 @@ export default class ApiDataSource implements DataSource {
     };
 
     private fetch = async <T>(url: string): Promise<T | void> => {
-        const response = await fetch(url)
+        const response = await fetch(url, { cache: "no-store" })
             .catch(_ => {
                 // Do nothing
             })

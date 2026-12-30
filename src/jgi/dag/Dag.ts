@@ -20,6 +20,7 @@ export default class Dag {
     private currentWidth: number = 0;
     private currentHeight: number = 0;
     private currentTickId: number | undefined = undefined;
+    private isStopped: boolean = false;
     private currentTickFunction: () => Promise<void>;
 
     private targetHeight: number | null = null;
@@ -62,6 +63,7 @@ export default class Dag {
     }
 
     initialize = (canvas: HTMLCanvasElement) => {
+        this.isStopped = false;
         const dpr = window.devicePixelRatio || 1;
         const parentElement = canvas.parentElement!;
 
@@ -197,15 +199,23 @@ export default class Dag {
 
     private run = () => {
         window.clearTimeout(this.currentTickId);
-        this.tick();
+        this.currentTickId = undefined;
+        if (!this.isStopped) {
+            this.tick();
+        }
     }
 
     private tick = () => {
+        if (this.isStopped) {
+            return;
+        }
+        const startedAt = performance.now();
         const currentTickId = this.currentTickId;
         this.resolveTickFunction();
         this.currentTickFunction().then(() => {
-            if (this.currentTickId === currentTickId) {
-                this.scheduleNextTick();
+            if (!this.isStopped && this.currentTickId === currentTickId) {
+                const elapsed = performance.now() - startedAt;
+                this.scheduleNextTick(elapsed);
             }
         });
 
@@ -248,8 +258,10 @@ export default class Dag {
         this.currentTickFunction = this.trackHead;
     }
 
-    private scheduleNextTick = () => {
-        this.currentTickId = window.setTimeout(this.tick, this.tickIntervalInMilliseconds);
+    private scheduleNextTick = (elapsedMs: number = 0) => {
+        const interval = this.tickIntervalInMilliseconds ?? 1000;
+        const delay = Math.max(150, interval - elapsedMs);
+        this.currentTickId = window.setTimeout(this.tick, delay);
     }
 
     private trackTargetHeight = async () => {
@@ -575,6 +587,9 @@ export default class Dag {
     }
 
     stop = () => {
+        this.isStopped = true;
+        window.clearTimeout(this.currentTickId);
+        this.currentTickId = undefined;
         if (this.application) {
             this.application.stop();
         }

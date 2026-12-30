@@ -3,11 +3,13 @@ import { FaTachometerAlt } from 'react-icons/fa';
 import { BPS } from "../explorer_constants";
 import { getJiopadInfo } from '../jio-api-client';
 import LastBlocksContext from "./LastBlocksContext";
+import LiveMetricsContext from "./LiveMetricsContext";
 
 
 const MarketDataBox = () => {
     const [nodeInfo, setNodeInfo] = useState({});
     const { blocks } = useContext(LastBlocksContext);
+    const { metrics } = useContext(LiveMetricsContext);
 
     const refresh = async () => {
         try {
@@ -20,9 +22,18 @@ const MarketDataBox = () => {
 
     useEffect(() => {
         refresh();
-        const t = setInterval(refresh, 3000);
-        return () => clearInterval(t);
     }, []);
+
+    useEffect(() => {
+        if (!metrics) return;
+        setNodeInfo((prev) => ({
+            ...prev,
+            isUtxoIndexed: metrics.isUtxoIndexed,
+            isSynced: metrics.isSynced,
+            peerCount: metrics.peerCount,
+            serverVersion: metrics.serverVersion,
+        }));
+    }, [metrics]);
 
     let tps = "0.00";
     if (Array.isArray(blocks) && blocks.length >= 2) {

@@ -1,10 +1,11 @@
 import { faCoins } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import moment from 'moment';
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { numberWithCommas } from "../helper";
 import { getCoinSupply, getHalving } from '../jio-api-client';
 import { API_SERVER, JIO_UNIT } from "../explorer_constants";
+import LiveMetricsContext from "./LiveMetricsContext";
 
 
 const CBox = () => {
@@ -12,6 +13,7 @@ const CBox = () => {
     const [blockReward, setBlockReward] = useState("-");
     const [halvingDate, setHalvingDate] = useState("-");
     const [halvingAmount, setHalvingAmount] = useState("-");
+    const { metrics } = useContext(LiveMetricsContext);
 
     const initBox = async () => {
         if (localStorage.getItem("cacheCircCoins")) {
@@ -48,16 +50,35 @@ const CBox = () => {
     useEffect(() => {
         initBox();
 
-        const updateCircCoins = setInterval(async () => {
-            const coinSupplyResp = await getCoinSupply()
-            setCircCoins(Math.round(coinSupplyResp.circulatingSupply / 100000000))
-            getBlockReward()
-        }, 3000)
+        const updateHalving = setInterval(() => {
+            getHalving().then((d) => {
+                if (d?.nextHalvingTimestamp) {
+                    setHalvingDate(moment(d.nextHalvingTimestamp * 1000).format("YYYY-MM-DD HH:mm"));
+                    setHalvingAmount(d.nextHalvingAmount.toFixed(2));
+                }
+            }).catch(() => {});
+        }, 30000);
 
         return () => {
-            clearInterval(updateCircCoins)
+            clearInterval(updateHalving);
         };
     }, [])
+
+    useEffect(() => {
+        if (!metrics) return;
+        if (metrics.circulatingSupply) {
+            const coins = Math.round(Number(metrics.circulatingSupply) / 100000000);
+            if (Number.isFinite(coins) && coins > 0) {
+                setCircCoins(coins);
+                localStorage.setItem("cacheCircCoins", String(coins));
+            }
+        }
+        if (typeof metrics.blockReward === "number") {
+            const br = metrics.blockReward.toFixed(2);
+            setBlockReward(br);
+            localStorage.setItem("cacheBlockReward", br);
+        }
+    }, [metrics])
 
     async function getBlockReward() {
         await fetch(`${API_SERVER}/info/blockreward`)
@@ -72,7 +93,7 @@ const CBox = () => {
 
 
     useEffect(() => {
-        document.getElementById('coins').animate([
+        document.getElementById('coins')?.animate([
             // keyframes
             { opacity: '1' },
             { opacity: '0.6' },

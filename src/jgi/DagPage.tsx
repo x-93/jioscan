@@ -16,7 +16,16 @@ dag.setInitialScale(defaultParams.scale);
 
 export default function DagPage() {
     return (
-        <div style={{ position: "relative", width: "100%", height: "calc(100vh - 88px)", minHeight: "640px" }}>
+        <div
+            style={{
+                position: "relative",
+                width: "100%",
+                height: "calc(100vh - 82px)",
+                minHeight: "640px",
+                background: "#f8fafc",
+                overflow: "hidden",
+            }}
+        >
             <JgiApp params={defaultParams} />
         </div>
     );

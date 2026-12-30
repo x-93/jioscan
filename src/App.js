@@ -24,6 +24,7 @@ import Dashboard from './Dashboard';
 import { getBlock } from './jio-api-client';
 import { ADDRESS_PREFIX, API_SERVER, JIO_UNIT, SOCKET_SERVER, SUFFIX } from "./explorer_constants";
 import MempoolContext from "./components/MempoolContext";
+import LiveMetricsContext from "./components/LiveMetricsContext";
 // import 'moment/min/locales';
 
 // var locale = window.navigator.userLanguage || window.navigator.language || "en";
@@ -53,6 +54,7 @@ function App() {
     const [blocks, setBlocks] = useState([]);
     const [blueScore, setBlueScore] = useState(0);
     const [mempool, setMempool] = useState(0);
+    const [liveMetrics, setLiveMetrics] = useState(null);
     const [isConnected, setIsConnected] = useState();
 
     const location = useLocation()
@@ -60,6 +62,7 @@ function App() {
 
     const blocksRef = useRef(blocks);
     blocksRef.current = blocks;
+    const isFetchingLiveRef = useRef(false);
 
 
     const search = async (e) => {
@@ -117,7 +120,10 @@ function App() {
         }, 60000);
 
         const fetchLive = () => {
+            if (isFetchingLiveRef.current) return;
+            isFetchingLiveRef.current = true;
             fetch(`${API_SERVER}/live`, {
+                cache: "no-store",
                 headers: { "Cache-Control": "no-cache" }
             })
                 .then(r => r.ok ? r.json() : null)
@@ -127,12 +133,16 @@ function App() {
                     if (Array.isArray(data.blocks)) setBlocks(data.blocks);
                     if (typeof data.blueScore === "number") setBlueScore(data.blueScore);
                     if (typeof data.mempool === "number") setMempool(data.mempool);
+                    if (data.metrics) setLiveMetrics(data.metrics);
                 })
-                .catch(() => setIsConnected(false));
+                .catch(() => setIsConnected(false))
+                .finally(() => {
+                    isFetchingLiveRef.current = false;
+                });
         };
 
         fetchLive();
-        const intervalLive = setInterval(fetchLive, 2500);
+        const intervalLive = setInterval(fetchLive, 1500);
 
         return () => {
             clearInterval(intervalPrice);
@@ -154,6 +164,7 @@ function App() {
             <PriceContext.Provider value={{ price, marketData }}>
                 <BlueScoreContext.Provider value={{ blueScore }}>
                     <MempoolContext.Provider value={{ mempool }}>
+                        <LiveMetricsContext.Provider value={{ metrics: liveMetrics, isConnected }}>
                         <div className="big-page">
                             <Navbar expand="md" bg="light" variant="light" sticky="top" id="navbar_top"
                                 className={location.pathname == "/" ? "" : "fixed-top"}>
@@ -275,6 +286,7 @@ function App() {
                                 </Row>
                             </Container>
                         </div>
+                        </LiveMetricsContext.Provider>
                     </MempoolContext.Provider>
                 </BlueScoreContext.Provider>
             </PriceContext.Provider>

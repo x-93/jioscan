@@ -84,6 +84,8 @@ export default class EdgeSprite extends PIXI.Container {
     private isSelectedParent: boolean = false;
 
     private graphicsMap: { [definitionKey: string]: PIXI.Graphics } = {};
+    private dirtyDefinitions: { [definitionKey: string]: boolean } = {};
+    private activeDefinitionKey: string;
     private baseDefinition?: EdgeGraphicsDefinition;
 
     constructor(application: PIXI.Application, fromBlockId: number, toBlockId: number) {
@@ -92,11 +94,13 @@ export default class EdgeSprite extends PIXI.Container {
         this.application = application;
         this.fromBlockId = fromBlockId;
         this.toBlockId = toBlockId;
+        this.activeDefinitionKey = themeDefs.normalDefinition.key();
 
         for (let definitionKey in themeDefs.definitionMap) {
             this.graphicsMap[definitionKey] = this.addNewGraphics();
+            this.dirtyDefinitions[definitionKey] = true;
         }
-        this.graphicsMap[themeDefs.normalDefinition.key()].alpha = 1.0;
+        this.graphicsMap[this.activeDefinitionKey].alpha = 1.0;
         this.baseDefinition = themeDefs.normalDefinition;
     }
 
@@ -123,9 +127,14 @@ export default class EdgeSprite extends PIXI.Container {
             this.blockBoundsVectorY = blockBoundsVectorY;
 
             for (let definitionKey in themeDefs.definitionMap) {
-                const definition = themeDefs.definitionMap[definitionKey];
                 const graphics = this.graphicsMap[definitionKey];
-                this.renderGraphics(graphics, definition);
+                if (graphics.alpha > 0 || definitionKey === this.activeDefinitionKey) {
+                    const definition = themeDefs.definitionMap[definitionKey];
+                    this.renderGraphics(graphics, definition);
+                    this.dirtyDefinitions[definitionKey] = false;
+                } else {
+                    this.dirtyDefinitions[definitionKey] = true;
+                }
             }
         }
         this.isVectorInitialized = true;
@@ -285,8 +294,13 @@ export default class EdgeSprite extends PIXI.Container {
 
     private changeShownGraphics = (targetDefinition: EdgeGraphicsDefinition) => {
         const targetKey = targetDefinition.key();
+        this.activeDefinitionKey = targetKey;
         const targetGraphics = this.graphicsMap[targetKey];
-        Tween.get(targetGraphics).to({ alpha: 1.0 }, 500);
+        if (this.isVectorInitialized && this.dirtyDefinitions[targetKey]) {
+            this.renderGraphics(targetGraphics, targetDefinition);
+            this.dirtyDefinitions[targetKey] = false;
+        }
+        Tween.get(targetGraphics, { override: true }).to({ alpha: 1.0 }, 500);
 
         for (let definitionKey in this.graphicsMap) {
             if (targetKey === definitionKey) {
@@ -294,7 +308,7 @@ export default class EdgeSprite extends PIXI.Container {
             }
             const graphics = this.graphicsMap[definitionKey];
             if (graphics.alpha !== 0.0) {
-                Tween.get(graphics).to({ alpha: 0.0 }, 500);
+                Tween.get(graphics, { override: true }).to({ alpha: 0.0 }, 500);
             }
         }
     }

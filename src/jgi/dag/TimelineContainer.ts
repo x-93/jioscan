@@ -25,6 +25,7 @@ export default class TimelineContainer extends PIXI.Container {
     private readonly heightKeysToHeightSprites: { [heightKey: string]: HeightSprite } = {};
     private readonly blockKeysToBlockSprites: { [blockKey: string]: BlockSprite } = {};
     private readonly edgeKeysToEdgeSprites: { [edgeKey: string]: EdgeSprite } = {};
+    private readonly edgeTweenTargets: { [edgeKey: string]: { fromY: number; toY: number } } = {};
 
     private currentBlocksAndEdgesAndHeightGroups: BlocksAndEdgesAndHeightGroups | null = null;
 
@@ -116,7 +117,9 @@ export default class TimelineContainer extends PIXI.Container {
             .filter(([heightKey, _]) => !heightKeysInBlocks[heightKey])
             .forEach(([heightKey, sprite]) => {
                 delete this.heightKeysToHeightSprites[heightKey];
+                Tween.removeTweens(sprite);
                 this.heightContainer.removeChild(sprite);
+                sprite.destroy({ children: true });
             });
 
         // Remove no-longer relevant block sprites
@@ -124,7 +127,9 @@ export default class TimelineContainer extends PIXI.Container {
             .filter(([blockKey, _]) => !this.blockKeysToBlocks[blockKey])
             .forEach(([blockKey, sprite]) => {
                 delete this.blockKeysToBlockSprites[blockKey];
+                Tween.removeTweens(sprite);
                 this.blockContainer.removeChild(sprite);
+                sprite.destroy({ children: true });
             });
 
 
@@ -133,7 +138,13 @@ export default class TimelineContainer extends PIXI.Container {
             .filter(([edgeKey, _]) => !this.edgeKeysToEdges[edgeKey])
             .forEach(([edgeKey, sprite]) => {
                 delete this.edgeKeysToEdgeSprites[edgeKey];
+                if (this.edgeTweenTargets[edgeKey]) {
+                    Tween.removeTweens(this.edgeTweenTargets[edgeKey]);
+                    delete this.edgeTweenTargets[edgeKey];
+                }
+                Tween.removeTweens(sprite);
                 this.edgeContainer.removeChild(sprite);
+                sprite.destroy({ children: true });
             });
 
         // Update existing block sprites
@@ -362,9 +373,10 @@ export default class TimelineContainer extends PIXI.Container {
                 const targetY = this.calculateBlockSpriteY(block.heightGroupIndex, heightGroup.size, rendererHeight, blockSize);
                 if (blockSprite.y !== targetY) {
                     if (!wasBlockSpriteSizeSet || !animate) {
+                        Tween.removeTweens(blockSprite);
                         blockSprite.y = targetY;
                     } else {
-                        Tween.get(blockSprite).to({ y: targetY }, 500, Ease.quadOut);
+                        Tween.get(blockSprite, { override: true }).to({ y: targetY }, 500, Ease.quadOut);
                     }
                 }
             });
@@ -421,17 +433,30 @@ export default class TimelineContainer extends PIXI.Container {
                     return;
                 }
 
+                // Cancel any active edge tween for this edge before updating or starting a new one
+                if (this.edgeTweenTargets[edgeKey]) {
+                    Tween.removeTweens(this.edgeTweenTargets[edgeKey]);
+                    delete this.edgeTweenTargets[edgeKey];
+                }
+
                 // Animate the edge
                 const tween = {
                     fromY: previousFromY,
                     toY: previousToY,
                 };
+                this.edgeTweenTargets[edgeKey] = tween;
                 const onChange = (event: any) => {
                     const fromY = event.target.target.fromY;
                     const toY = event.target.target.toY;
                     this.updateEdgeSprite(edgeSprite, blockSize, marginX, fromX, toX, fromY, toY);
                 };
-                Tween.get(tween, { onChange: onChange }).to({ fromY: fromY, toY: toY }, 500, Ease.quadOut);
+                Tween.get(tween, { onChange: onChange })
+                    .to({ fromY: fromY, toY: toY }, 500, Ease.quadOut)
+                    .call(() => {
+                        if (this.edgeTweenTargets[edgeKey] === tween) {
+                            delete this.edgeTweenTargets[edgeKey];
+                        }
+                    });
             });
     }
 
@@ -522,9 +547,10 @@ export default class TimelineContainer extends PIXI.Container {
             // screen-length. Otherwise, just set it the x
             const targetX = rendererWidth / 2 - blockSpriteXForTargetHeight;
             if (Math.abs(this.x - targetX) < rendererWidth) {
-                Tween.get(this).to({ x: targetX }, 500, Ease.quadOut);
+                Tween.get(this, { override: true }).to({ x: targetX }, 500, Ease.quadOut);
                 return;
             }
+            Tween.removeTweens(this);
             this.x = targetX;
         }
     }

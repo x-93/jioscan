@@ -1,8 +1,10 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'font-awesome/css/font-awesome.min.css';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Button, Col, Container, Form, InputGroup, Modal, Row, Spinner } from 'react-bootstrap';
 import { useNavigate } from 'react-router';
+import { Link } from 'react-router-dom';
+import { FaProjectDiagram } from 'react-icons/fa';
 import './App.scss';
 import BalanceModal from './components/BalanceModal';
 import BlockDAGBox from './components/BlockDAG';
@@ -10,14 +12,23 @@ import BlockOverview from './components/BlockOverview';
 import CoinsupplyBox from './components/CoinsupplyBox';
 import MarketDataBox from './components/MarketDataBox';
 import TxOverview from './components/TxOverview';
+import BlueScoreContext from './components/BlueScoreContext';
+import LastBlocksContext from './components/LastBlocksContext';
+import MempoolContext from './components/MempoolContext';
+import LiveMetricsContext from './components/LiveMetricsContext';
 import { getBlock } from './jio-api-client';
-import { ADDRESS_PREFIX, SUFFIX } from "./explorer_constants";
+import { numberWithCommas } from './helper';
+import { ADDRESS_PREFIX, BPS, SUFFIX } from "./explorer_constants";
 
 
 function Dashboard() {
 
     const [show, setShow] = useState(false);
     const navigate = useNavigate()
+    const { blueScore } = useContext(BlueScoreContext);
+    const { blocks, isConnected } = useContext(LastBlocksContext);
+    const { mempool } = useContext(MempoolContext);
+    const { metrics } = useContext(LiveMetricsContext);
 
     const handleClose = () => setShow(false);
     const handleShow = () => setShow(true);
@@ -26,6 +37,14 @@ function Dashboard() {
 
     const [balance, setBalance] = useState(0);
     const [address, setAddress] = useState(ADDRESS_PREFIX);
+
+    let liveTps = "0.00";
+    if (Array.isArray(blocks) && blocks.length >= 2) {
+        const sorted = [...blocks].sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+        const spanSec = Math.max(1, (Number(sorted[sorted.length - 1].timestamp) - Number(sorted[0].timestamp)) / 1000);
+        const totalTx = sorted.reduce((acc, b) => acc + Number(b.txCount || 0), 0);
+        liveTps = (totalTx / spanSec).toFixed(2);
+    }
 
     const search = (e) => {
         e.preventDefault();
@@ -64,17 +83,47 @@ function Dashboard() {
             </Modal>
             <div className="row2">
                 <Container className="secondRow webpage" fluid>
-                    <Row>
-                        <Col sm={12} md={6} xl={4}>
-                            <div className="infoBox">
+                    <div className="live-telemetry-bar mb-4">
+                        <div className="live-telemetry-left">
+                            <span className={`live-status-badge ${isConnected ? "is-live" : "is-offline"}`}>
+                                <span className="live-dot" />
+                                {isConnected ? "LIVE TELEMETRY" : "CONNECTING"}
+                            </span>
+                            <div className="live-kpis">
+                                <div className="live-kpi">
+                                    <span className="live-kpi-label">DAA / Blue Score</span>
+                                    <span className="live-kpi-value tabular-nums">{numberWithCommas(metrics?.virtualDaaScore || blueScore || 0)}</span>
+                                </div>
+                                <div className="live-kpi">
+                                    <span className="live-kpi-label">Throughput</span>
+                                    <span className="live-kpi-value tabular-nums">{liveTps} TPS · {BPS} BPS</span>
+                                </div>
+                                <div className="live-kpi">
+                                    <span className="live-kpi-label">Mempool</span>
+                                    <span className="live-kpi-value tabular-nums">{numberWithCommas(mempool || 0)} TXs</span>
+                                </div>
+                                <div className="live-kpi">
+                                    <span className="live-kpi-label">Peers</span>
+                                    <span className="live-kpi-value tabular-nums">{metrics?.peerCount ?? 0}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <Link to="/dag" className="live-dag-cta">
+                            <FaProjectDiagram />
+                            <span>Explore Live DAG</span>
+                        </Link>
+                    </div>
+                    <Row className="g-3">
+                        <Col sm={12} md={6} xl={4} className="d-flex">
+                            <div className="infoBox w-100 d-flex">
                                 <CoinsupplyBox />
                             </div>
                         </Col>
-                        <Col sm={12} md={6} xl={4}>
-                            <div className="infoBox"><BlockDAGBox /></div>
+                        <Col sm={12} md={6} xl={4} className="d-flex">
+                            <div className="infoBox w-100 d-flex"><BlockDAGBox /></div>
                         </Col>
-                        <Col sm={12} md={6} xl={4}>
-                            <div className="infoBox"><MarketDataBox /></div>
+                        <Col sm={12} md={12} xl={4} className="d-flex">
+                            <div className="infoBox w-100 d-flex"><MarketDataBox /></div>
                         </Col>
                     </Row>
                 </Container>

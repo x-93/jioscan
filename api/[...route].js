@@ -32,16 +32,25 @@ module.exports = async function handler(req, res) {
   const parts = urlPath.split("/").filter(Boolean);
 
   try {
-    // GET /live (polling endpoint for latest blocks, txs, blueScore, mempool)
+    // GET /live (polling endpoint for latest blocks, txs, blueScore, mempool, and real-time dashboard metrics)
     if (parts[0] === "live") {
-      res.setHeader("Cache-Control", "s-maxage=2, stale-while-revalidate=2");
-      const [dagResp, infoResp] = await Promise.all([
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+      const [dagResp, infoResp, supplyResp, rewardResp, feeResp, peerResp] = await Promise.all([
         wrpcCall("GetBlockDagInfo"),
         wrpcCall("GetInfo"),
+        wrpcCall("GetCoinSupply").catch(() => null),
+        wrpcCall("GetBlockReward").catch(() => null),
+        wrpcCall("GetFeeEstimate").catch(() => null),
+        wrpcCall("GetPeerInfo").catch(() => null),
       ]);
       const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
       const info = (infoResp && infoResp.GetInfo) || {};
+      const supply = (supplyResp && supplyResp.GetCoinSupply) || {};
+      const reward = (rewardResp && rewardResp.GetBlockReward) || {};
+      const est = (feeResp && feeResp.GetFeeEstimate && feeResp.GetFeeEstimate.estimate) || {};
+      const peers = (peerResp && peerResp.GetPeerInfo && peerResp.GetPeerInfo.peers) || [];
       const blocks = [];
+      let tipDifficulty = bitsToDifficulty(dag.difficulty_bits || 0);
       const isZeroHash = (h) => !h || /^0+$/.test(bytesToHex(h));
       let curHash = !isZeroHash(dag.sink)
         ? dag.sink
@@ -55,6 +64,7 @@ module.exports = async function handler(req, res) {
 
         const cached = liveBlockCache.get(hex);
         if (cached) {
+          if (i === 0 && cached.difficulty) tipDifficulty = cached.difficulty;
           blocks.push(cached.block);
           curHash = cached.parentHash;
           continue;
@@ -66,6 +76,8 @@ module.exports = async function handler(req, res) {
         const blk = br && br.GetBlock && br.GetBlock.block;
         if (!blk || !blk.header) break;
         const h = blk.header;
+        const blkDiff = h.bits ? bitsToDifficulty(h.bits) : tipDifficulty;
+        if (i === 0 && h.bits) tipDifficulty = blkDiff;
         const txs = (blk.transactions || []).map((t) => ({
           txId: bytesToHex(t.id),
           outputs: (t.outputs || []).map((out) => [
@@ -85,7 +97,7 @@ module.exports = async function handler(req, res) {
             ? h.parentsByLevel[0][0]
             : null;
 
-        liveBlockCache.set(hex, { block: formatted, parentHash });
+        liveBlockCache.set(hex, { block: formatted, parentHash, difficulty: blkDiff });
         if (liveBlockCache.size > 40) {
           const oldestKey = liveBlockCache.keys().next().value;
           liveBlockCache.delete(oldestKey);
@@ -95,10 +107,30 @@ module.exports = async function handler(req, res) {
         curHash = parentHash;
       }
 
+      const virtualDaaScore = Number(dag.virtual_daa_score || (blocks[0] && blocks[0].blueScore) || 0);
+      const estHashrate = virtualDaaScore > 0 ? Math.max(1, tipDifficulty * 2) : 0;
+      const pb = est.priorityBucket || est.priority_bucket || { feerate: 1 };
+      const nb = est.normalBuckets || est.normal_buckets || [{ feerate: 1 }];
+
       res.status(200).json({
-        blueScore: Number(dag.virtual_daa_score || (blocks[0] && blocks[0].blueScore) || 0),
+        blueScore: virtualDaaScore,
         mempool: Number(info.mempool_size || 0),
         blocks,
+        metrics: {
+          virtualDaaScore: String(virtualDaaScore),
+          difficulty: tipDifficulty,
+          hashrate: estHashrate,
+          circulatingSupply: String(supply.circulating_sompi || 0),
+          blockReward: Number(reward.block_reward_sompi || 0) / 1e8,
+          feerateNormal: Number((nb[0] && nb[0].feerate) || 1),
+          feeratePriority: Number(pb.feerate || 1),
+          peerCount: peers.length,
+          isSynced: Boolean(info.is_synced),
+          isUtxoIndexed: Boolean(info.is_utxo_indexed),
+          serverVersion: info.server_version || "0.1.0",
+          networkName: info.network_name || dag.network_name || "jio-testnet-10",
+          updatedAt: Date.now(),
+        },
       });
       return;
     }
@@ -119,7 +151,7 @@ module.exports = async function handler(req, res) {
 
     // JGI: GET /head | /blocksBetweenHeights | /blockDAAScore
     if (parts[0] === "head" || parts[0] === "blocksBetweenHeights" || parts[0] === "blockDAAScore") {
-      res.setHeader("Cache-Control", "s-maxage=1, stale-while-revalidate=2");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
       const diff =
         parts[0] === "blocksBetweenHeights"
           ? Math.max(1, parseInt((req.query && req.query.endHeight) || "20", 10) - parseInt((req.query && req.query.startHeight) || "0", 10))

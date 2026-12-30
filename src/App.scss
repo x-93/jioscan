@@ -706,3 +706,155 @@ body {
 .utxo-item {
   border-bottom: 1px solid #f1f5f9 !important;
 }
+
+// Live Telemetry Bar & Impressive Card Polish
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.live-telemetry-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+}
+
+.live-telemetry-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.live-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+
+  &.is-live {
+    background: rgba($color2, 0.12);
+    color: $color2;
+    border: 1px solid rgba($color2, 0.3);
+  }
+
+  &.is-offline {
+    background: rgba(#d97706, 0.12);
+    color: #d97706;
+    border: 1px solid rgba(#d97706, 0.3);
+
+    .live-dot {
+      background: #d97706;
+      box-shadow: none;
+      animation: none;
+    }
+  }
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: $color2;
+  box-shadow: 0 0 0 0 rgba($color2, 0.7);
+  animation: livePulse 1.8s infinite;
+}
+
+@keyframes livePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba($color2, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba($color2, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba($color2, 0);
+  }
+}
+
+.live-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.live-kpi {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.live-kpi-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: $color4;
+}
+
+.live-kpi-value {
+  font-family: 'Roboto Mono', monospace;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: $color1;
+}
+
+.live-dag-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.05rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, $color2 0%, #047857 100%);
+  color: #ffffff !important;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba($color2, 0.25);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba($color2, 0.35);
+    color: #ffffff !important;
+  }
+}
+
+.cardBox {
+  width: 100%;
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  align-items: flex-start;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, $color2, $color3);
+    opacity: 0.85;
+  }
+
+  td:last-child {
+    font-family: 'Roboto Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    color: $color1;
+  }
+}

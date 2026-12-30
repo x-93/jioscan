@@ -2,67 +2,97 @@ import { faDiagramProject } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import moment from "moment";
 import { useContext, useEffect, useState } from "react";
-import { getBlockdagInfo, getFeeEstimate, getHashrate, getHashrateMax, getJiopadInfo } from '../jio-api-client';
+import { getBlockdagInfo, getFeeEstimate, getHashrate, getHashrateMax } from '../jio-api-client';
 import { numberWithCommas } from "../helper";
-import { BPS, JIO_UNIT } from "../explorer_constants";
+import { JIO_UNIT } from "../explorer_constants";
 import MempoolContext from "./MempoolContext";
+import LiveMetricsContext from "./LiveMetricsContext";
 
 
 const BlockDAGBox = () => {
 
     const [virtualDaaScore, setVirtualDaaScore] = useState(localStorage.getItem("cacheVirtualDaaScore") || "");
-    const [hashrate, setHashrate] = useState(localStorage.getItem("cacheHashrate"));
+    const [hashrate, setHashrate] = useState(Number(localStorage.getItem("cacheHashrate") || 0));
     const [mempoolView, setMempoolView] = useState(0);
-    const [maxHashrate, setMaxHashrate] = useState(localStorage.getItem("cacheHashrateMax"));
+    const [maxHashrate, setMaxHashrate] = useState(Number(localStorage.getItem("cacheHashrateMax") || 0));
     const [maxHashrateTimestamp, setMaxHashrateTimestamp] = useState(localStorage.getItem("cacheMaxHashrateTimestamp"));
-    const [feerate, setFeerate] = useState(localStorage.getItem("feerate"));
+    const [feerate, setFeerate] = useState(Number(localStorage.getItem("feerate") || 1));
     const { mempool } = useContext(MempoolContext);
+    const { metrics } = useContext(LiveMetricsContext);
 
     const initBox = async () => {
-        const dag_info = await getBlockdagInfo()
-        const hashrate = await getHashrate()
-        const hashrateMax = await getHashrateMax()
-        const feeEstimate = await getFeeEstimate()
-        const jiopadInfo = await getJiopadInfo()
+        const [dagRes, hashRes, maxRes, feeRes] = await Promise.allSettled([
+            getBlockdagInfo(),
+            getHashrate(),
+            getHashrateMax(),
+            getFeeEstimate(),
+        ]);
 
-        setVirtualDaaScore(dag_info.virtualDaaScore)
-        localStorage.setItem("cacheVirtualDaaScore", dag_info.virtualDaaScore)
-        setHashrate(hashrate.hashrate * 1000 * 1000 * 1000 * 1000)
-        localStorage.setItem("cacheHashrate", hashrate.hashrate)
-        setMaxHashrate(hashrateMax.hashrate * 1000 * 1000 * 1000 * 1000)
-        localStorage.setItem("cacheHashrateMax", hashrateMax.hashrate)
-        setMaxHashrateTimestamp(hashrateMax.blockheader.timestamp);
-        localStorage.setItem("cacheMaxHashrateTimestamp", hashrateMax.blockheader.timestamp);
-        setFeerate(feeEstimate.normalBuckets[0].feerate)
-        localStorage.setItem("feerate", feeEstimate.priorityBucket.feerate)
-        // setMempool(jiopadInfo.mempoolSize)
-        // localStorage.setItem("mempool", jiopadInfo.mempoolSize)
+        if (dagRes.status === "fulfilled" && dagRes.value?.virtualDaaScore) {
+            setVirtualDaaScore(dagRes.value.virtualDaaScore);
+            localStorage.setItem("cacheVirtualDaaScore", dagRes.value.virtualDaaScore);
+        }
+        if (hashRes.status === "fulfilled" && typeof hashRes.value?.hashrate === "number") {
+            const h = hashRes.value.hashrate * 1e12;
+            setHashrate(h);
+            localStorage.setItem("cacheHashrate", String(h));
+        }
+        if (maxRes.status === "fulfilled" && typeof maxRes.value?.hashrate === "number") {
+            const mh = maxRes.value.hashrate * 1e12;
+            setMaxHashrate(mh);
+            localStorage.setItem("cacheHashrateMax", String(mh));
+            if (maxRes.value.blockheader?.timestamp) {
+                setMaxHashrateTimestamp(maxRes.value.blockheader.timestamp);
+                localStorage.setItem("cacheMaxHashrateTimestamp", maxRes.value.blockheader.timestamp);
+            }
+        }
+        if (feeRes.status === "fulfilled" && feeRes.value?.normalBuckets?.[0]) {
+            setFeerate(feeRes.value.normalBuckets[0].feerate);
+            localStorage.setItem("feerate", String(feeRes.value.normalBuckets[0].feerate));
+        }
     }
 
     useEffect(() => {
         initBox();
-        const updateInterval = setInterval(async () => {
-            const dag_info = await getBlockdagInfo()
-            setVirtualDaaScore(dag_info.virtualDaaScore)
-            const hashrate = await getHashrate()
-            setHashrate(hashrate.hashrate * 1000 * 1000 * 1000 * 1000)
-            localStorage.setItem("cacheHashrate", hashrate.hashrate)
-            const hashrateMax = await getHashrateMax()
-            setMaxHashrate(hashrateMax.hashrate * 1000 * 1000 * 1000 * 1000)
-            setMaxHashrateTimestamp(hashrateMax.blockheader.timestamp)
-        }, 3000)
-
-        const updateInterval2 = setInterval(async () => {
-            const feeEstimate = await getFeeEstimate()
-            setFeerate(feeEstimate.normalBuckets[0].feerate)
-            localStorage.setItem("feerate", feeEstimate.priorityBucket.feerate)
-        }, 3000)
+        const updateMaxInterval = setInterval(async () => {
+            try {
+                const hashrateMax = await getHashrateMax();
+                if (typeof hashrateMax?.hashrate === "number") {
+                    const mh = hashrateMax.hashrate * 1e12;
+                    setMaxHashrate(mh);
+                    localStorage.setItem("cacheHashrateMax", String(mh));
+                    if (hashrateMax.blockheader?.timestamp) {
+                        setMaxHashrateTimestamp(hashrateMax.blockheader.timestamp);
+                    }
+                }
+            } catch (_) {}
+        }, 15000);
 
         return () => {
-            clearInterval(updateInterval)
-            clearInterval(updateInterval2)
+            clearInterval(updateMaxInterval);
         }
     }, [])
+
+    useEffect(() => {
+        if (!metrics) return;
+        if (metrics.virtualDaaScore) {
+            setVirtualDaaScore(metrics.virtualDaaScore);
+            localStorage.setItem("cacheVirtualDaaScore", metrics.virtualDaaScore);
+        }
+        if (typeof metrics.hashrate === "number") {
+            const h = metrics.hashrate * 1e12;
+            setHashrate(h);
+            localStorage.setItem("cacheHashrate", String(h));
+            if (h > maxHashrate) {
+                setMaxHashrate(h);
+                setMaxHashrateTimestamp(Date.now());
+            }
+        }
+        if (typeof metrics.feerateNormal === "number") {
+            setFeerate(metrics.feerateNormal);
+            localStorage.setItem("feerate", String(metrics.feerateNormal));
+        }
+    }, [metrics])
 
 
     useEffect(() => {
@@ -83,50 +113,34 @@ const BlockDAGBox = () => {
         }, 5)
     }, [mempool])
 
-    useEffect((e) => {
-        document.getElementById('feerate').animate([
-            // keyframes
+    useEffect(() => {
+        document.getElementById('feerate')?.animate([
             { opacity: '1' },
             { opacity: '0.6' },
             { opacity: '1' },
-        ], {
-            // timing options
-            duration: 300
-        });
-        document.getElementById('feerateReg').animate([
-            // keyframes
+        ], { duration: 300 });
+        document.getElementById('feerateReg')?.animate([
             { opacity: '1' },
             { opacity: '0.6' },
             { opacity: '1' },
-        ], {
-            // timing options
-            duration: 300
-        });
+        ], { duration: 300 });
     }, [feerate])
 
 
-    useEffect((e) => {
-        document.getElementById('virtualDaaScore').animate([
-            // keyframes
+    useEffect(() => {
+        document.getElementById('virtualDaaScore')?.animate([
             { opacity: '1' },
             { opacity: '0.6' },
             { opacity: '1' },
-        ], {
-            // timing options
-            duration: 300
-        });
+        ], { duration: 300 });
     }, [virtualDaaScore])
 
-    useEffect((e) => {
-        document.getElementById('hashrate').animate([
-            // keyframes
+    useEffect(() => {
+        document.getElementById('hashrate')?.animate([
             { opacity: '1' },
             { opacity: '0.6' },
             { opacity: '1' },
-        ], {
-            // timing options
-            duration: 300
-        });
+        ], { duration: 300 });
     }, [hashrate])
 
 
@@ -191,7 +205,7 @@ const BlockDAGBox = () => {
                     <td className="cardBoxElement">
                         Max Hashrate
                     </td>
-                    <td className="pt-1" id="hashrate">
+                    <td className="pt-1" id="maxHashrate">
                         {hashrateToStr(maxHashrate)}
                     </td>
                 </tr>
