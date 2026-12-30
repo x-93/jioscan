@@ -1,11 +1,18 @@
-import { App as JgiApp } from "./App";
+import { App as JgiApp, dag } from "./App";
 import { ThemeTypeConst } from "./model/ThemeType";
+import { setTheme } from "./dag/Theme";
+import { updateTheme } from "./dag/EdgeSprite";
 
 const defaultParams = {
     interactive: true,
-    scale: 1.0,
+    scale: 0.4,
     theme: ThemeTypeConst.DARK,
 };
+
+setTheme(defaultParams.theme);
+updateTheme();
+dag.setInteractive(defaultParams.interactive);
+dag.setInitialScale(defaultParams.scale);
 
 export default function DagPage() {
     return (
