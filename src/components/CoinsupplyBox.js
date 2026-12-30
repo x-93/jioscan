@@ -88,9 +88,10 @@ const CBox = () => {
         <div className="cardBox mx-0">
             <table style={{ fontSize: "1rem" }}>
                 <tr>
-                    <td colSpan='2' className="text-center" style={{ "fontSize": "4rem" }}>
-                        <FontAwesomeIcon icon={faCoins} />
-                        <div id="light1" className="cardLight" />
+                    <td colSpan='2' className="text-center">
+                        <div className="card-icon-badge">
+                            <FontAwesomeIcon icon={faCoins} />
+                        </div>
                     </td>
                 </tr>
                 <tr>

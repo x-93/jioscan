@@ -152,9 +152,10 @@ const BlockDAGBox = () => {
         <div className="cardBox mx-0">
             <table style={{ fontSize: "1rem" }}>
                 <tr>
-                    <td colSpan='2' className="text-center" style={{ "fontSize": "4rem" }}>
-                        <FontAwesomeIcon icon={faDiagramProject} />
-                        <div className="cardLight" />
+                    <td colSpan='2' className="text-center">
+                        <div className="card-icon-badge">
+                            <FontAwesomeIcon icon={faDiagramProject} />
+                        </div>
                     </td>
                 </tr>
                 <tr>

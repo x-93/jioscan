@@ -178,7 +178,7 @@ function App() {
                 <BlueScoreContext.Provider value={{ blueScore }}>
                     <MempoolContext.Provider value={{ mempool }}>
                         <div className="big-page">
-                            <Navbar expand="md" bg="dark" variant="dark" sticky="top" id="navbar_top"
+                            <Navbar expand="md" bg="light" variant="light" sticky="top" id="navbar_top"
                                 className={location.pathname == "/" ? "" : "fixed-top"}>
                                 <Container id="navbar-container" fluid>
                                     <div className="navbar-title">
@@ -217,7 +217,7 @@ function App() {
                                                     name="searchbox" id="search-box-high" type="text"
                                                     placeholder={`Search for ${ADDRESS_PREFIX}address or block`} />
                                                 <Button type="submit" className="shadow-none searchButton"
-                                                    variant="dark"><i
+                                                    variant="light"><i
                                                         className='fa fa-search' /></Button>
                                             </InputGroup>
                                         </Form>
@@ -240,7 +240,7 @@ function App() {
                             </Routes>
                             {/* <div className="alpha">ALPHA VERSION</div> */}
                         </div>
-                        <div className="text-light footerfull d-flex flex-row justify-content-center px-0">
+                        <div className="text-dark footerfull d-flex flex-row justify-content-center px-0">
                             <Container className="footer webpage px-sm-5 py-3 text-center madewith" fluid>
                                 <Row className="d-none d-sm-block">
                                     <Col>

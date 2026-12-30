@@ -6,7 +6,7 @@ import { updateTheme } from "./dag/EdgeSprite";
 const defaultParams = {
     interactive: true,
     scale: 0.4,
-    theme: ThemeTypeConst.DARK,
+    theme: ThemeTypeConst.LIGHT,
 };
 
 setTheme(defaultParams.theme);

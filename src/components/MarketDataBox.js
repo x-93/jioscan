@@ -37,9 +37,10 @@ const MarketDataBox = () => {
             <table>
                 <tbody>
                     <tr>
-                        <td colSpan='2' className="text-center" style={{ "fontSize": "3.8rem" }}>
-                            <FaTachometerAlt style={{ transform: "translateY(-10px)" }} />
-                            <div id="light1" className="cardLight" />
+                        <td colSpan='2' className="text-center">
+                            <div className="card-icon-badge">
+                                <FaTachometerAlt />
+                            </div>
                         </td>
                     </tr>
                     <tr>
