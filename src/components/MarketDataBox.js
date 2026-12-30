@@ -1,24 +1,17 @@
 import { useContext, useEffect, useState } from "react";
 import { FaTachometerAlt } from 'react-icons/fa';
-import { BPS, JIO_UNIT } from "../explorer_constants";
-import { numberWithCommas } from "../helper";
-import { getCoinSupply, getJiopadInfo } from '../jio-api-client';
+import { BPS } from "../explorer_constants";
+import { getJiopadInfo } from '../jio-api-client';
 import LastBlocksContext from "./LastBlocksContext";
-import MempoolContext from "./MempoolContext";
 
 
 const MarketDataBox = () => {
-    const [maxSupply, setMaxSupply] = useState("-");
     const [nodeInfo, setNodeInfo] = useState({});
     const { blocks } = useContext(LastBlocksContext);
-    const { mempool } = useContext(MempoolContext);
 
     const refresh = async () => {
         try {
-            const [supply, info] = await Promise.all([getCoinSupply(), getJiopadInfo()]);
-            if (supply && supply.maxSupply) {
-                setMaxSupply(numberWithCommas(Math.round(parseFloat(supply.maxSupply) / 100000000)));
-            }
+            const info = await getJiopadInfo();
             if (info) {
                 setNodeInfo(info);
             }
@@ -51,12 +44,8 @@ const MarketDataBox = () => {
                     </tr>
                     <tr>
                         <td colSpan="2" className="text-center">
-                            <h3>Network Stats</h3>
+                            <h3>Node & Throughput</h3>
                         </td>
-                    </tr>
-                    <tr>
-                        <td className="cardBoxElement">Max Supply</td>
-                        <td className="pt-1">{maxSupply} {JIO_UNIT}</td>
                     </tr>
                     <tr>
                         <td className="cardBoxElement">Target BPS</td>
@@ -67,16 +56,16 @@ const MarketDataBox = () => {
                         <td className="pt-1">{tps} TPS</td>
                     </tr>
                     <tr>
-                        <td className="cardBoxElement">Mempool</td>
-                        <td className="pt-1">{mempool ?? nodeInfo.mempoolSize ?? 0} txs</td>
-                    </tr>
-                    <tr>
                         <td className="cardBoxElement">UTXO Index</td>
                         <td className="pt-1">{nodeInfo.isUtxoIndexed ? "Enabled" : "Disabled"}</td>
                     </tr>
                     <tr>
                         <td className="cardBoxElement">Node Sync</td>
-                        <td className="pt-1">{nodeInfo.isSynced ? "Synced" : "Syncing"} (v{nodeInfo.serverVersion || "0.1.0"})</td>
+                        <td className="pt-1">{nodeInfo.isSynced ? "Synced" : "Syncing"}</td>
+                    </tr>
+                    <tr>
+                        <td className="cardBoxElement">Node Version</td>
+                        <td className="pt-1">jiopad v{nodeInfo.serverVersion || "0.1.0"}</td>
                     </tr>
                 </tbody>
             </table>
