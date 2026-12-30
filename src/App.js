@@ -19,6 +19,7 @@ import PriceContext from './components/PriceContext';
 import TransactionInfo from './components/TransactionInfo';
 import TxPage from './components/TxPage';
 import DagPage from './jgi/DagPage';
+import NetworkPage from './components/NetworkPage';
 import Dashboard from './Dashboard';
 import { getBlock } from './jio-api-client';
 import { ADDRESS_PREFIX, API_SERVER, JIO_UNIT, SOCKET_SERVER, SUFFIX } from "./explorer_constants";
@@ -63,22 +64,30 @@ function App() {
 
     const search = async (e) => {
         e.preventDefault();
-        const v = e.target.searchbox.value
+        const v = (e.target.searchbox.value || "").trim()
+        if (!v) return
 
         if (v.length == 64) {
             getBlock(v).then(
                 data => {
-                    if (data.detail == "Block not found") {
+                    if (data?.detail == "Block not found" || data?.error == "Block not found") {
                         navigate(`/txs/${v}`)
                     } else {
                         navigate(`/blocks/${v}`)
                     }
                 }
-            ).catch((err) => {
+            ).catch(() => {
+                navigate(`/txs/${v}`)
             })
-        }
-        if (v.startsWith(ADDRESS_PREFIX)) {
+        } else if (v.startsWith(ADDRESS_PREFIX) || v.startsWith("jio:") || v.startsWith("jiotest:")) {
             navigate(`/addresses/${v}`)
+        } else if (/^\d+$/.test(v)) {
+            fetch(`/api/blockByDaaScore/${v}`)
+                .then(r => (r.ok ? r.json() : null))
+                .then(data => {
+                    if (data?.hash) navigate(`/blocks/${data.hash}`)
+                })
+                .catch(() => {})
         }
 
         e.target.searchbox.value = ""
@@ -178,12 +187,14 @@ function App() {
                                                 to={`/txs`}>Transactions</NavLink></Nav.Item>
                                             <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
                                                 to={`/dag`}>DAG</NavLink></Nav.Item>
+                                            <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
+                                                to={`/network`}>Network</NavLink></Nav.Item>
                                         </Nav>
                                         <Form onSubmit={search} className="flex-grow-1 mx-md-3 my-2 my-md-0" style={{ maxWidth: "460px" }}>
                                             <InputGroup className="search-box-group">
                                                 <Form.Control className="shadow-none"
                                                     name="searchbox" id="search-box-high" type="text"
-                                                    placeholder={`Search for ${ADDRESS_PREFIX}address or block`} />
+                                                    placeholder="Search address, block, tx, or DAA score" />
                                                 <Button type="submit" className="shadow-none searchButton"
                                                     variant="light"><i
                                                         className='fa fa-search' /></Button>
@@ -204,6 +215,7 @@ function App() {
                                 <Route path="/txs" element={<TxPage />} />
                                 <Route path="/txs/:id" element={<TransactionInfo />} />
                                 <Route path="/dag" element={<DagPage />} />
+                                <Route path="/network" element={<NetworkPage />} />
                                 <Route path="*" element={<NotFound />} />
                             </Routes>
                             {/* <div className="alpha">ALPHA VERSION</div> */}

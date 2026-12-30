@@ -65,6 +65,10 @@ const MarketDataBox = () => {
                         <td className="pt-1">{nodeInfo.isSynced ? "Synced" : "Syncing"}</td>
                     </tr>
                     <tr>
+                        <td className="cardBoxElement">Connected Peers</td>
+                        <td className="pt-1">{nodeInfo.peerCount ?? 0}</td>
+                    </tr>
+                    <tr>
                         <td className="cardBoxElement">Node Version</td>
                         <td className="pt-1">jiopad v{nodeInfo.serverVersion || "0.1.0"}</td>
                     </tr>

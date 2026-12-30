@@ -4,6 +4,19 @@ const RPC_HOST = process.env.JIOPAD_RPC_HOST || "82.67.67.39";
 const RPC_PORT = parseInt(process.env.JIOPAD_RPC_PORT || "17110", 10);
 const dagBlockCache = new Map();
 
+function bitsToDifficulty(bits) {
+  const b = Number(bits || 0);
+  if (!b) return 1;
+  const exp = (b >>> 24) & 0xff;
+  const mant = b & 0x00ffffff;
+  if (!mant) return 1;
+  // Relative to genesis bits 0x207fffff (exp=32, mant=0x7fffff)
+  const baseExp = 32;
+  const baseMant = 0x7fffff;
+  const diff = (baseMant / mant) * Math.pow(256, baseExp - exp);
+  return Number.isFinite(diff) && diff > 0 ? Math.max(1, Number(diff.toFixed(4))) : 1;
+}
+
 function bytesToHex(arr) {
   if (!Array.isArray(arr)) return String(arr || "");
   return Buffer.from(arr).toString("hex");
@@ -122,7 +135,7 @@ function formatBlock(blk) {
     transactions: txs,
     verboseData: {
       hash: bytesToHex(h.hash),
-      difficulty: 1,
+      difficulty: bitsToDifficulty(h.bits),
       selectedParentHash: parents[0] || "",
       transactionIds: txs.map((t) => t.verboseData.transactionId),
       blueScore: String(h.blueScore || 0),
@@ -138,16 +151,19 @@ function formatBlock(blk) {
   };
 }
 
-function formatTx(tx) {
+function formatTx(tx, extraMeta = {}) {
   if (!tx) return null;
   return {
     subnetwork_id: bytesToHex(tx.subnetworkId),
     transaction_id: bytesToHex(tx.id),
     hash: bytesToHex(tx.id),
-    mass: "0",
-    block_time: Date.now(),
+    mass: String(tx.mass || 0),
+    payload: bytesToHex(tx.payload) || "",
+    block_hash: extraMeta.block_hash || [],
+    block_time: extraMeta.block_time || tx.blockTime || Date.now(),
     is_accepted: true,
-    accepting_block_hash: "",
+    accepting_block_hash: extraMeta.accepting_block_hash || "",
+    accepting_block_blue_score: extraMeta.accepting_block_blue_score ?? 0,
     inputs: (tx.inputs || []).map((inp) => ({
       previous_outpoint_hash: bytesToHex(inp.previousOutpoint && inp.previousOutpoint.transactionId),
       previous_outpoint_index: String((inp.previousOutpoint && inp.previousOutpoint.index) || 0),
@@ -303,6 +319,7 @@ module.exports = {
   wrpcCall,
   bytesToHex,
   hexToBytes,
+  bitsToDifficulty,
   formatBlock,
   formatTx,
   buildDagWindow,

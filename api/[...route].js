@@ -1,4 +1,4 @@
-const { wrpcCall, bytesToHex, hexToBytes, formatBlock, formatTx, buildDagWindow } = require("./_rpc");
+const { wrpcCall, bytesToHex, hexToBytes, bitsToDifficulty, formatBlock, formatTx, buildDagWindow } = require("./_rpc");
 
 const isZeroHash = (h) => !h || /^0+$/.test(bytesToHex(h));
 
@@ -155,12 +155,22 @@ module.exports = async function handler(req, res) {
     if (parts[0] === "info" && parts[1] === "blockdag") {
       const r = await wrpcCall("GetBlockDagInfo");
       const d = (r && r.GetBlockDagInfo) || {};
+      const sinkHash = !isZeroHash(d.sink)
+        ? d.sink
+        : (!isZeroHash(d.tip_hashes && d.tip_hashes[0]) ? d.tip_hashes[0] : d.pruning_point_hash);
+      let difficulty = bitsToDifficulty(d.difficulty_bits || 0);
+      if ((!d.difficulty_bits || d.difficulty_bits === 0) && sinkHash) {
+        const br = await wrpcCall({ GetBlock: { hash: sinkHash, include_transactions: false } }).catch(() => null);
+        const bits = br && br.GetBlock && br.GetBlock.block && br.GetBlock.block.header && br.GetBlock.block.header.bits;
+        if (bits) difficulty = bitsToDifficulty(bits);
+      }
       res.status(200).json({
         networkName: d.network_name || "jio-testnet-10",
         blockCount: String(d.virtual_daa_score || 0),
         headerCount: String(d.virtual_daa_score || 0),
         tipHashes: (d.tip_hashes || []).map(bytesToHex),
-        difficulty: d.difficulty_bits || 0,
+        sink: bytesToHex(d.sink),
+        difficulty,
         pastMedianTime: String(Date.now()),
         virtualParentHashes: (d.tip_hashes || []).map(bytesToHex),
         pruningPointHash: bytesToHex(d.pruning_point_hash),
@@ -171,8 +181,12 @@ module.exports = async function handler(req, res) {
 
     // GET /info/jiopad or /info/jiod
     if (parts[0] === "info" && (parts[1] === "jiopad" || parts[1] === "jiod")) {
-      const r = await wrpcCall("GetInfo");
+      const [r, peerResp] = await Promise.all([
+        wrpcCall("GetInfo"),
+        wrpcCall("GetPeerInfo").catch(() => null),
+      ]);
       const i = (r && r.GetInfo) || {};
+      const peers = (peerResp && peerResp.GetPeerInfo && peerResp.GetPeerInfo.peers) || [];
       res.status(200).json({
         p2pId: i.p2p_id || "jiopad-node",
         mempoolSize: String(i.mempool_size || 0),
@@ -180,6 +194,42 @@ module.exports = async function handler(req, res) {
         isUtxoIndexed: Boolean(i.is_utxo_indexed),
         isSynced: Boolean(i.is_synced),
         networkName: i.network_name || "jio-testnet-10",
+        peerCount: peers.length,
+      });
+      return;
+    }
+
+    // GET /info/peers
+    if (parts[0] === "info" && parts[1] === "peers") {
+      const r = await wrpcCall("GetPeerInfo").catch(() => null);
+      const rawPeers = (r && r.GetPeerInfo && r.GetPeerInfo.peers) || [];
+      const peers = rawPeers.map((p) => ({
+        id: bytesToHex(p.id),
+        address: p.address || "",
+        isOutbound: Boolean(p.is_outbound),
+        userAgent: p.user_agent || "",
+        timeOffset: Number(p.time_offset || 0),
+        lastPingDuration: Number(p.last_ping_duration || 0),
+        isIbdPeer: Boolean(p.is_ibd_peer),
+        timeConnected: Number(p.time_connected || 0),
+      }));
+      res.status(200).json({ count: peers.length, peers });
+      return;
+    }
+
+    // GET /info/mempool
+    if (parts[0] === "info" && parts[1] === "mempool") {
+      const r = await wrpcCall({
+        GetMempoolEntries: { include_orphan_pool: true, filter_transaction_pool: false },
+      }).catch(() => null);
+      const entries = (r && r.GetMempoolEntries && r.GetMempoolEntries.entries) || [];
+      res.status(200).json({
+        count: entries.length,
+        entries: entries.slice(0, 50).map((e) => ({
+          fee: Number(e.fee || 0),
+          isOrphan: Boolean(e.is_orphan),
+          transaction: formatTx(e.transaction),
+        })),
       });
       return;
     }
@@ -244,29 +294,67 @@ module.exports = async function handler(req, res) {
     }
 
     // GET /info/hashrate & /info/hashrate/max & /info/market-data
-    if (parts[0] === "info" && parts[1] === "hashrate" && parts[2] === "max") {
+    if (parts[0] === "info" && parts[1] === "hashrate") {
       const dagResp = await wrpcCall("GetBlockDagInfo").catch(() => null);
       const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
-      const sink = dag.sink || (dag.tip_hashes && dag.tip_hashes[0]);
+      const sink = !isZeroHash(dag.sink)
+        ? dag.sink
+        : (!isZeroHash(dag.tip_hashes && dag.tip_hashes[0]) ? dag.tip_hashes[0] : dag.pruning_point_hash);
       let ts = Date.now();
+      let difficulty = bitsToDifficulty(dag.difficulty_bits || 0);
       if (sink) {
         const br = await wrpcCall({ GetBlock: { hash: sink, include_transactions: false } }).catch(() => null);
-        if (br && br.GetBlock && br.GetBlock.block && br.GetBlock.block.header) {
-          ts = Number(br.GetBlock.block.header.timestamp || ts);
+        const hdr = br && br.GetBlock && br.GetBlock.block && br.GetBlock.block.header;
+        if (hdr) {
+          ts = Number(hdr.timestamp || ts);
+          if (hdr.bits) difficulty = bitsToDifficulty(hdr.bits);
         }
       }
-      res.status(200).json({
-        hashrate: 0.000001,
-        blockheader: { timestamp: ts },
-      });
-      return;
-    }
-    if (parts[0] === "info" && parts[1] === "hashrate") {
-      res.status(200).json({ hashrate: 0.000001 });
+      // Estimate H/s from difficulty (1 diff unit ≈ 2 H/s at 1 BPS genesis)
+      const estHashrate = Number(dag.virtual_daa_score || 0) > 0 ? Math.max(1, difficulty * 2) : 0;
+      if (parts[2] === "max") {
+        res.status(200).json({
+          hashrate: estHashrate,
+          blockheader: { timestamp: ts },
+        });
+      } else {
+        res.status(200).json({ hashrate: estHashrate });
+      }
       return;
     }
     if (parts[0] === "info" && parts[1] === "market-data") {
       res.status(200).json({ price: 0, marketCap: 0 });
+      return;
+    }
+
+    // GET /blockByDaaScore/:score
+    if (parts[0] === "blockByDaaScore" && parts[1]) {
+      const targetScore = Number(parts[1]);
+      const dagResp = await wrpcCall("GetBlockDagInfo");
+      const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
+      let curHash = !isZeroHash(dag.sink)
+        ? dag.sink
+        : (!isZeroHash(dag.tip_hashes && dag.tip_hashes[0]) ? dag.tip_hashes[0] : dag.pruning_point_hash);
+      const seen = new Set();
+      for (let i = 0; i < 100 && curHash; i++) {
+        const hex = bytesToHex(curHash);
+        if (seen.has(hex)) break;
+        seen.add(hex);
+        const br = await wrpcCall({ GetBlock: { hash: curHash, include_transactions: false } }).catch(() => null);
+        const blk = br && br.GetBlock && br.GetBlock.block;
+        if (!blk || !blk.header) break;
+        const score = Number(blk.header.daaScore || 0);
+        if (score === targetScore) {
+          res.status(200).json({ hash: hex, daaScore: score });
+          return;
+        }
+        if (score < targetScore) break;
+        curHash =
+          Array.isArray(blk.header.parentsByLevel) && blk.header.parentsByLevel[0] && blk.header.parentsByLevel[0][0]
+            ? blk.header.parentsByLevel[0][0]
+            : null;
+      }
+      res.status(404).json({ detail: "Block not found", error: "Block not found" });
       return;
     }
 
@@ -277,7 +365,7 @@ module.exports = async function handler(req, res) {
       });
       const blk = r && r.GetBlock && r.GetBlock.block;
       if (!blk) {
-        res.status(404).json({ error: "Block not found" });
+        res.status(404).json({ detail: "Block not found", error: "Block not found" });
         return;
       }
       res.status(200).json(formatBlock(blk));
@@ -306,7 +394,7 @@ module.exports = async function handler(req, res) {
       });
       const tx = r && r.GetTransaction && r.GetTransaction.transaction;
       if (!tx) {
-        res.status(404).json({ error: "Transaction not found" });
+        res.status(404).json({ detail: "Transaction not found", error: "Transaction not found" });
         return;
       }
       res.status(200).json(formatTx(tx));
