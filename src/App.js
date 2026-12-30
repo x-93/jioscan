@@ -8,7 +8,6 @@ import { SiFastapi } from 'react-icons/si';
 import { useLocation, useNavigate } from 'react-router';
 import { Link, NavLink, Route, Routes } from "react-router-dom";
 import "react-toggle/style.css";
-import io from 'socket.io-client';
 import './App.scss';
 import AddressInfoPage from './components/AddressInfo';
 import BlockInfo from './components/BlockInfo';
@@ -44,10 +43,6 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         }
     });
-});
-
-const socket = io(SOCKET_SERVER, {
-    path: '/ws/socket.io'
 });
 
 function App() {
@@ -130,36 +125,9 @@ function App() {
         fetchLive();
         const intervalLive = setInterval(fetchLive, 2500);
 
-        // socketio (when WS server is available)
-        socket.on('connect', () => {
-            setIsConnected(true);
-            socket.emit('last-blocks', "")
-            socket.emit("join-room", "bluescore")
-            socket.emit("join-room", "mempool")
-        });
-
-        socket.on('last-blocks', (e) => {
-            setBlocks(e)
-            socket.emit("join-room", "blocks")
-        })
-
-        socket.on('bluescore', (e) => {
-            setBlueScore(e.blueScore)
-        })
-        socket.on('mempool', (e) => {
-            setMempool(e)
-        })
-
-        socket.on('new-block', (d) => {
-            setBlocks([...blocksRef.current, d].slice(-20))
-        });
-
         return () => {
             clearInterval(intervalPrice);
             clearInterval(intervalLive);
-            socket.off('connect');
-            socket.off('disconnect');
-            socket.off('new-block');
         }
     }, [])
 
