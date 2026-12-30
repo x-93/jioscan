@@ -180,8 +180,8 @@ export const lightTheme: Theme = {
         },
 
         dag: {
-            backgroundColor: 0xeeeeee,      // Stas original: 0xffffff
-            headMinRightMargin: 120,
+            backgroundColor: 0xf8fafc,      // Crisp slate-50 matching Jio Explorer
+            headMinRightMargin: 140,
             scaling: {
                 referenceBlockSize: 88,
             },

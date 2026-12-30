@@ -167,7 +167,7 @@ function App() {
                         <LiveMetricsContext.Provider value={{ metrics: liveMetrics, isConnected }}>
                         <div className="big-page">
                             <Navbar expand="md" bg="light" variant="light" sticky="top" id="navbar_top"
-                                className={location.pathname == "/" ? "" : "fixed-top"}>
+                                className={location.pathname == "/" || location.pathname == "/dag" ? "" : "fixed-top"}>
                                 <Container id="navbar-container" fluid>
                                     <div className="navbar-title">
                                         <Navbar.Brand>

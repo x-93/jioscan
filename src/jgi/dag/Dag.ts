@@ -115,6 +115,10 @@ export default class Dag {
         const renderer = this.application?.renderer!;
         const resizeTo = this.application?.resizeTo as HTMLDivElement;
 
+        if (renderer) {
+            renderer.backgroundColor = theme.components.dag.backgroundColor;
+        }
+
         // When simulating another device,
         // ie using Chrome development [Toggle Device Toolbar] tool.
         if (renderer.resolution !== dpr) {
