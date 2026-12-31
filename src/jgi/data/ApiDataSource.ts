@@ -6,6 +6,8 @@ import {AppConfig} from "../model/AppConfig";
 import {packageVersion} from "../version";
 
 export default class ApiDataSource implements DataSource {
+    private readonly inFlight = new Map<string, Promise<unknown>>();
+
     getTickIntervalInMilliseconds = (): number => {
         return 1000;
     };
@@ -41,16 +43,22 @@ export default class ApiDataSource implements DataSource {
     };
 
     private fetch = async <T>(url: string): Promise<T | void> => {
-        const response = await fetch(url, { cache: "no-store" })
-            .catch(_ => {
-                // Do nothing
-            })
-            .then(response => {
-                return response;
-            });
-        if (!response) {
-            return Promise.resolve();
+        const existing = this.inFlight.get(url);
+        if (existing) {
+            return existing as Promise<T | void>;
         }
-        return response.json();
+
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+        const promise = fetch(url, { cache: "no-store", signal: controller.signal })
+            .then((response) => (response.ok ? response.json() : undefined))
+            .catch(() => undefined)
+            .finally(() => {
+                window.clearTimeout(timeoutId);
+                this.inFlight.delete(url);
+            });
+
+        this.inFlight.set(url, promise);
+        return promise as Promise<T | void>;
     };
 }

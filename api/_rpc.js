@@ -1,10 +1,14 @@
 const net = require("net");
 
-const RPC_HOST = process.env.JIOPAD_RPC_HOST || "82.67.67.39";
-const RPC_PORT = parseInt(process.env.JIOPAD_RPC_PORT || "17110", 10);
+const RPC_HOST = process.env.JIOPAD_RPC_HOST || "82.66.199.146";
+const RPC_PORT = parseInt(process.env.JIOPAD_RPC_PORT || "37508", 10);
 const NETWORK = (process.env.REACT_APP_NETWORK || process.env.JIOPAD_NETWORK || "testnet-10").toLowerCase();
 const ADDRESS_HRP = NETWORK === "mainnet" ? "jio" : "jiotest";
 const dagBlockCache = new Map();
+const inFlightBlockFetches = new Map();
+const dagWindowCache = new Map();
+const DAG_BLOCK_CACHE_MAX = 2500;
+const DAG_WINDOW_TTL_MS = 500;
 
 function hashToStableId(hashHex) {
   // Deterministic 48-bit positive safe integer from block hash so KGI sprite keys stay stable across polls.
@@ -290,48 +294,72 @@ function formatTx(tx, extraMeta = {}) {
 async function fetchDagBlock(hashBytes) {
   const hex = bytesToHex(hashBytes);
   const cached = dagBlockCache.get(hex);
-  if (cached) return cached;
-  const resp = await wrpcCall({
-    GetBlock: { hash: hashBytes, include_transactions: false },
-  });
-  const blk = resp && resp.GetBlock ? resp.GetBlock.block : null;
-  if (blk && blk.header) {
-    dagBlockCache.set(hex, blk);
-    if (dagBlockCache.size > 500) {
-      dagBlockCache.delete(dagBlockCache.keys().next().value);
-    }
+  if (cached) {
+    // Refresh insertion order for LRU eviction.
+    dagBlockCache.delete(hex);
+    dagBlockCache.set(hex, cached);
+    return cached;
   }
-  return blk;
+  const existing = inFlightBlockFetches.get(hex);
+  if (existing) return existing;
+
+  const promise = wrpcCall({
+    GetBlock: { hash: hashBytes, include_transactions: false },
+  })
+    .then((resp) => {
+      const blk = resp && resp.GetBlock ? resp.GetBlock.block : null;
+      if (blk && blk.header) {
+        dagBlockCache.set(hex, blk);
+        if (dagBlockCache.size > DAG_BLOCK_CACHE_MAX) {
+          dagBlockCache.delete(dagBlockCache.keys().next().value);
+        }
+      }
+      return blk;
+    })
+    .finally(() => {
+      inFlightBlockFetches.delete(hex);
+    });
+
+  inFlightBlockFetches.set(hex, promise);
+  return promise;
 }
 
 async function buildDagWindow(seedHashesBytes, maxLevels) {
-  const levels = Math.max(1, Math.min(maxLevels || 20, 40));
-  const maxBlocks = Math.min(levels * 3, 60);
-  const visited = new Map();
-  const queue = [...seedHashesBytes];
+  const levels = Math.max(1, Math.min(maxLevels || 20, 60));
+  const maxBlocks = Math.min(levels * 4, 180);
+  const cacheKey = `${levels}:${seedHashesBytes.map(bytesToHex).join(",")}`;
+  const now = Date.now();
+  const cachedWindow = dagWindowCache.get(cacheKey);
+  if (cachedWindow && now - cachedWindow.ts < DAG_WINDOW_TTL_MS) {
+    return cachedWindow.promise;
+  }
 
-  while (queue.length > 0 && visited.size < maxBlocks) {
-    const batch = queue.splice(0, 12);
-    const results = await Promise.all(
-      batch.map((hb) => fetchDagBlock(hb).catch(() => null))
-    );
-    for (const blk of results) {
-      if (!blk || !blk.header) continue;
-      const hashHex = bytesToHex(blk.header.hash);
-      if (visited.has(hashHex)) continue;
-      visited.set(hashHex, blk);
-      const directParents =
-        Array.isArray(blk.header.parentsByLevel) && blk.header.parentsByLevel[0]
-          ? blk.header.parentsByLevel[0]
-          : [];
-      for (const p of directParents) {
-        const pHex = bytesToHex(p);
-        if (!visited.has(pHex)) {
-          queue.push(p);
+  const windowPromise = (async () => {
+    const visited = new Map();
+    const queue = [...seedHashesBytes];
+
+    while (queue.length > 0 && visited.size < maxBlocks) {
+      const batch = queue.splice(0, 16);
+      const results = await Promise.all(
+        batch.map((hb) => fetchDagBlock(hb).catch(() => null))
+      );
+      for (const blk of results) {
+        if (!blk || !blk.header) continue;
+        const hashHex = bytesToHex(blk.header.hash);
+        if (visited.has(hashHex)) continue;
+        visited.set(hashHex, blk);
+        const directParents =
+          Array.isArray(blk.header.parentsByLevel) && blk.header.parentsByLevel[0]
+            ? blk.header.parentsByLevel[0]
+            : [];
+        for (const p of directParents) {
+          const pHex = bytesToHex(p);
+          if (!visited.has(pHex)) {
+            queue.push(p);
+          }
         }
       }
     }
-  }
 
   const rawBlocks = Array.from(visited.values()).sort((a, b) => {
     const ba = Number(a.header.blueScore || 0);
@@ -421,6 +449,13 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
     .map(([height, size]) => ({ height, size }));
 
   return { blocks, edges, heightGroups };
+  })();
+
+  dagWindowCache.set(cacheKey, { ts: now, promise: windowPromise });
+  if (dagWindowCache.size > 32) {
+    dagWindowCache.delete(dagWindowCache.keys().next().value);
+  }
+  return windowPromise;
 }
 
 module.exports = {

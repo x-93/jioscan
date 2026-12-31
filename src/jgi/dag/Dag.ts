@@ -86,6 +86,7 @@ export default class Dag {
         this.application.stage.addChild(this.timelineContainer);
 
         this.application.start();
+        document.addEventListener("visibilitychange", this.handleVisibilityChange);
 
         resolveDataSource()
             .then(dataSource => {
@@ -509,8 +510,21 @@ export default class Dag {
     private handleBlockClicked = (block: Block) => {
         this.blockClickedListener(block);
         this.timelineContainer!.setTargetHeight(block.height);
-        this.blockClickedListener(block);
         this.setStateTrackTargetBlock(block);
+    }
+
+    private handleVisibilityChange = () => {
+        if (this.isStopped) {
+            return;
+        }
+        if (document.hidden) {
+            window.clearTimeout(this.currentTickId);
+            this.currentTickId = undefined;
+            this.application?.stop();
+        } else {
+            this.application?.start();
+            this.run();
+        }
     }
 
     private handleDAAScoreClicked = (daaScore: number) => {
@@ -592,6 +606,7 @@ export default class Dag {
 
     stop = () => {
         this.isStopped = true;
+        document.removeEventListener("visibilitychange", this.handleVisibilityChange);
         window.clearTimeout(this.currentTickId);
         this.currentTickId = undefined;
         if (this.application) {

@@ -18,6 +18,20 @@ function getDagSeeds(dag) {
 
 // In-memory block cache for warm serverless invocations so /api/live only fetches new blocks.
 const liveBlockCache = new Map();
+let cachedDagInfo = { ts: 0, promise: null };
+
+function getCachedBlockDagInfo() {
+  const now = Date.now();
+  if (cachedDagInfo.promise && now - cachedDagInfo.ts < 400) {
+    return cachedDagInfo.promise;
+  }
+  const promise = wrpcCall("GetBlockDagInfo").catch((err) => {
+    cachedDagInfo = { ts: 0, promise: null };
+    throw err;
+  });
+  cachedDagInfo = { ts: now, promise };
+  return promise;
+}
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -156,7 +170,7 @@ module.exports = async function handler(req, res) {
         parts[0] === "blocksBetweenHeights"
           ? Math.max(1, parseInt((req.query && req.query.endHeight) || "20", 10) - parseInt((req.query && req.query.startHeight) || "0", 10))
           : parseInt((req.query && req.query.heightDifference) || "20", 10);
-      const dagResp = await wrpcCall("GetBlockDagInfo");
+      const dagResp = await getCachedBlockDagInfo();
       const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
       const data = await buildDagWindow(getDagSeeds(dag), diff);
       res.status(200).json(data);
@@ -362,7 +376,7 @@ module.exports = async function handler(req, res) {
     // GET /blockByDaaScore/:score
     if (parts[0] === "blockByDaaScore" && parts[1]) {
       const targetScore = Number(parts[1]);
-      const dagResp = await wrpcCall("GetBlockDagInfo");
+      const dagResp = await getCachedBlockDagInfo();
       const dag = (dagResp && dagResp.GetBlockDagInfo) || {};
       let curHash = !isZeroHash(dag.sink)
         ? dag.sink
