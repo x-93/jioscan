@@ -58,7 +58,10 @@ function getCachedBlockDagInfo() {
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    req.headers["access-control-request-headers"] || "Content-Type, Cache-Control, Pragma"
+  );
   if (req.method === "OPTIONS") {
     res.status(200).end();
     return;
