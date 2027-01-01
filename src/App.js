@@ -144,9 +144,22 @@ function App() {
         fetchLive();
         const intervalLive = setInterval(fetchLive, 1500);
 
+        const onKeyDown = (e) => {
+            const tag = e.target?.tagName;
+            if (e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") {
+                const box = document.getElementById("search-box-high") || document.querySelector('input[name="searchInput"]');
+                if (box) {
+                    e.preventDefault();
+                    box.focus();
+                }
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+
         return () => {
             clearInterval(intervalPrice);
             clearInterval(intervalLive);
+            window.removeEventListener("keydown", onKeyDown);
         }
     }, [])
 
@@ -203,16 +216,18 @@ function App() {
                                             <Nav.Item><NavLink className="nav-link fs-5" onClick={closeMenuIfNeeded}
                                                 to={`/network`}>Network</NavLink></Nav.Item>
                                         </Nav>
+                                        {location.pathname !== "/" && (
                                         <Form onSubmit={search} className="flex-grow-1 mx-md-3 my-2 my-md-0" style={{ maxWidth: "460px" }}>
                                             <InputGroup className="search-box-group">
                                                 <Form.Control className="shadow-none"
                                                     name="searchbox" id="search-box-high" type="text"
-                                                    placeholder="Search address, block, tx, or DAA score" />
+                                                    placeholder="Search address, block, tx, or DAA score (Press /)" />
                                                 <Button type="submit" className="shadow-none searchButton"
                                                     variant="light"><i
                                                         className='fa fa-search' /></Button>
                                             </InputGroup>
                                         </Form>
+                                        )}
                                         <div className='ms-auto d-none d-md-flex align-items-center'>
                                             <span className="network-pill">jio-testnet-10</span>
                                         </div>
