@@ -636,25 +636,79 @@ module.exports = async function handler(req, res) {
       if (sub === "utxos") {
         const r = await wrpcCall({ GetUtxosByAddresses: { addresses: [addr] } });
         const entries = (r && r.GetUtxosByAddresses && r.GetUtxosByAddresses.entries) || [];
-        res.status(200).json(entries);
+        const normalized = entries.map((e) => {
+          const ue = e.utxoEntry || e.utxo_entry || {};
+          const op = e.outpoint || {};
+          return {
+            address: e.address || addr,
+            outpoint: {
+              transactionId: Array.isArray(op.transactionId) ? bytesToHex(op.transactionId) : String(op.transactionId || ""),
+              index: Number(op.index || 0),
+            },
+            utxoEntry: {
+              amount: Number(ue.amount || 0),
+              blockDaaScore: Number(ue.blockDaaScore ?? ue.block_daa_score ?? 0),
+              isCoinbase: Boolean(ue.isCoinbase ?? ue.is_coinbase),
+              scriptPublicKey: ue.scriptPublicKey || ue.script_public_key || [],
+            },
+          };
+        });
+        res.status(200).json(normalized);
         return;
       }
       if (sub === "transactions-count") {
         const r = await wrpcCall({
           GetTransactionsByAddresses: { addresses: [addr], limit: 1, offset: 0 },
         });
-        const total = (r && r.GetTransactionsByAddresses && r.GetTransactionsByAddresses.total_count) || 0;
+        const total = (r && r.GetTransactionsByAddresses && (r.GetTransactionsByAddresses.total_count ?? r.GetTransactionsByAddresses.totalCount)) || 0;
         res.status(200).json({ total });
         return;
       }
       if (sub === "full-transactions") {
-        const limit = parseInt((req.query && req.query.limit) || "20", 10);
-        const offset = parseInt((req.query && req.query.offset) || "0", 10);
+        const limit = Math.max(1, Math.min(parseInt((req.query && req.query.limit) || "20", 10), 50));
+        const offset = Math.max(0, parseInt((req.query && req.query.offset) || "0", 10));
         const r = await wrpcCall({
           GetTransactionsByAddresses: { addresses: [addr], limit, offset },
         });
         const entries = (r && r.GetTransactionsByAddresses && r.GetTransactionsByAddresses.entries) || [];
-        res.status(200).json(entries.map(formatTx));
+        const hydrated = await Promise.all(
+          entries.map(async (entry) => {
+            const txIdHex = entry.transaction_id ? bytesToHex(entry.transaction_id) : "";
+            let txObj = entry.transaction;
+            if (!txObj && entry.transaction_id) {
+              const txResp = await wrpcCall({
+                GetTransaction: { transaction_id: entry.transaction_id },
+              }).catch(() => null);
+              txObj = txResp && txResp.GetTransaction ? txResp.GetTransaction.transaction : null;
+            }
+            if (!txObj) {
+              return {
+                subnetwork_id: "",
+                transaction_id: txIdHex,
+                hash: txIdHex,
+                mass: "0",
+                payload: "",
+                block_hash: !isZeroHash(entry.block_hash) ? [bytesToHex(entry.block_hash)] : [],
+                block_time: Number(entry.timestamp || 0),
+                is_accepted: true,
+                accepting_block_hash: !isZeroHash(entry.block_hash) ? bytesToHex(entry.block_hash) : "",
+                accepting_block_blue_score: Number(entry.block_daa_score || 0),
+                inputs: [],
+                outputs: [],
+              };
+            }
+            if (!txObj.id && entry.transaction_id) {
+              txObj.id = entry.transaction_id;
+            }
+            return formatTx(txObj, {
+              block_hash: !isZeroHash(entry.block_hash) ? [bytesToHex(entry.block_hash)] : [],
+              block_time: Number(entry.timestamp || 0),
+              accepting_block_hash: !isZeroHash(entry.block_hash) ? bytesToHex(entry.block_hash) : "",
+              accepting_block_blue_score: Number(entry.block_daa_score || 0),
+            });
+          })
+        );
+        res.status(200).json(hydrated);
         return;
       }
       if (sub === "name") {

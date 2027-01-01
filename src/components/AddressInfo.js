@@ -165,14 +165,18 @@ const AddressInfo = () => {
 
         getBlockdagInfo().then(
             (blockdag) => {
-                getBlock(blockdag.tipHashes[0]).then(
+                const tipHash = blockdag?.tipHashes?.[0];
+                if (!tipHash) return;
+                getBlock(tipHash).then(
                     (block) => {
-                        setCurrentEpochTime(Math.round(parseInt(block.header.timestamp) / 1000))
-                        setCurrentDaaScore(parseInt(block.header.daaScore))
+                        if (block?.header) {
+                            setCurrentEpochTime(Math.round(parseInt(block.header.timestamp) / 1000))
+                            setCurrentDaaScore(parseInt(block.header.daaScore))
+                        }
                     }
-                )
+                ).catch(() => {})
             }
-        )
+        ).catch(() => {})
 
     }, [])
 
@@ -399,39 +403,46 @@ const AddressInfo = () => {
                 </Col>
             </Row>
             {txCount === 0 && <Row className="utxo-value mt-3"><Col xs={12}>No transactions to show.</Col></Row>}
-            {!loadingTxs ? <>{txs.map((x) =>
-                <>
-                    <Row className="utxo-value text-primary mt-3">
-                        <Col sm={7} md={7}>
-                            {moment(x.block_time).format("YYYY-MM-DD HH:mm:ss")}
-                        </Col>
-                    </Row>
-                    <Row className="pb-4 mb-0">
-                        <Col sm={12} md={7}>
-                            <div className="utxo-header mt-3">transaction id</div>
-                            <div className="utxo-value-mono">
-                                <Link className="blockinfo-link" to={`/txs/${x.transaction_id}`}>
-                                    {x.transaction_id}
-                                </Link>
+            {!loadingTxs ? <>{txs.map((x) => {
+                const netAmount = getAmount(x.outputs, x.inputs);
+                const isCoinbase = !x.inputs || x.inputs.length === 0;
+                const timeLabel = x.block_time > 0
+                    ? moment(x.block_time).format("YYYY-MM-DD HH:mm:ss")
+                    : `DAA Score ${numberWithCommas(x.accepting_block_blue_score || 0)}`;
+                return (
+                <div key={x.transaction_id} className="utxo-border">
+                    <Row className="align-items-center g-2">
+                        <Col xs={12} md={5}>
+                            <div className="d-flex align-items-center gap-2">
+                                <span className="etherscan-icon-box">Tx</span>
+                                <div className="min-w-0">
+                                    <Link className="blockinfo-link utxo-value-mono fw-semibold text-break" to={`/txs/${x.transaction_id}`}>
+                                        {x.transaction_id}
+                                    </Link>
+                                    <div className="text-muted small mt-1">
+                                        {timeLabel}
+                                    </div>
+                                </div>
                             </div>
                         </Col>
-                        <Col sm={6} md={3}>
-                            <div className="utxo-header mt-3">amount</div>
+                        <Col xs={6} md={2}>
+                            <span className="etherscan-amount-pill">
+                                {isCoinbase ? "Coinbase" : `${x.inputs.length} in → ${x.outputs?.length || 0} out`}
+                            </span>
+                        </Col>
+                        <Col xs={6} md={3} className="text-md-end">
                             <div className="utxo-value">
-                                <Link className="blockinfo-link" to={`/txs/${x.transaction_id}`}>
-                                    {getAmount(x.outputs, x.inputs) > 0 ?
-                                        <span
-                                            className="utxo-amount">+{numberWithCommas(floatToStr(getAmount(x.outputs, x.inputs)))}&nbsp;{JIO_UNIT}</span> :
-                                        <span
-                                            className="utxo-amount-minus">{numberWithCommas(floatToStr(getAmount(x.outputs, x.inputs)))}&nbsp;{JIO_UNIT}</span>}
+                                <Link className="blockinfo-link text-decoration-none" to={`/txs/${x.transaction_id}`}>
+                                    {netAmount >= 0 ?
+                                        <span className="utxo-amount">+{numberWithCommas(floatToStr(netAmount))}&nbsp;{JIO_UNIT}</span> :
+                                        <span className="utxo-amount-minus">{numberWithCommas(floatToStr(netAmount))}&nbsp;{JIO_UNIT}</span>}
                                 </Link>
                             </div>
                         </Col>
-                        <Col sm={6} md={2}>
-                            <div className="utxo-header mt-3">value</div>
-                            <div
-                                className="utxo-value">{numberWithCommas((getAmount(x.outputs, x.inputs) * price).toFixed(2))} $
-                            </div>
+                        <Col xs={12} md={2} className="text-md-end">
+                            <span className="text-muted small font-monospace">
+                                ${numberWithCommas((netAmount * price).toFixed(2))}
+                            </span>
                         </Col>
                     </Row>
                     {!!detailedView &&
@@ -495,8 +506,9 @@ const AddressInfo = () => {
 
                         </Row>}
 
-                </>
-            )}
+                </div>
+                );
+            })}
                 <Row><Col xs={12} sm={6} className="d-flex flex-row justify-content-center mb-3 mb-sm-0">
                     <div className="me-auto" style={{ height: "2.4rem" }}>
                         <Form onSubmit={goToPage} className="d-flex flex-row">
