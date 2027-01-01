@@ -33,18 +33,29 @@ const CBox = () => {
         }
 
 
-        const coinSupplyResp = await getCoinSupply()
+        try {
+            const coinSupplyResp = await getCoinSupply();
+            if (coinSupplyResp?.circulatingSupply !== undefined) {
+                const coins = Math.round(Number(coinSupplyResp.circulatingSupply) / 100000000);
+                if (Number.isFinite(coins) && coins >= 0) {
+                    setCircCoins(coins);
+                    localStorage.setItem("cacheCircCoins", String(coins));
+                }
+            }
+        } catch (_) {}
+
         getBlockReward();
 
         getHalving().then((d) => {
-            setHalvingDate(moment(d.nextHalvingTimestamp * 1000).format("YYYY-MM-DD HH:mm"))
-            setHalvingAmount(d.nextHalvingAmount.toFixed(2))
-            localStorage.setItem("cacheHalvingDate", moment(d.nextHalvingTimestamp * 1000).format("YYYY-MM-DD HH:mm"))
-            localStorage.setItem("cacheHalvingAmount", d.nextHalvingAmount.toFixed(2))
-        })
-
-        setCircCoins(Math.round(coinSupplyResp.circulatingSupply / 100000000))
-        localStorage.setItem("cacheCircCoins", Math.round(coinSupplyResp.circulatingSupply / 100000000))
+            if (d?.nextHalvingTimestamp) {
+                setHalvingDate(moment(d.nextHalvingTimestamp * 1000).format("YYYY-MM-DD HH:mm"));
+                localStorage.setItem("cacheHalvingDate", moment(d.nextHalvingTimestamp * 1000).format("YYYY-MM-DD HH:mm"));
+            }
+            if (typeof d?.nextHalvingAmount === "number") {
+                setHalvingAmount(d.nextHalvingAmount.toFixed(2));
+                localStorage.setItem("cacheHalvingAmount", d.nextHalvingAmount.toFixed(2));
+            }
+        }).catch(() => {});
     }
 
     useEffect(() => {
@@ -66,9 +77,9 @@ const CBox = () => {
 
     useEffect(() => {
         if (!metrics) return;
-        if (metrics.circulatingSupply) {
+        if (metrics.circulatingSupply !== undefined) {
             const coins = Math.round(Number(metrics.circulatingSupply) / 100000000);
-            if (Number.isFinite(coins) && coins > 0) {
+            if (Number.isFinite(coins) && coins >= 0) {
                 setCircCoins(coins);
                 localStorage.setItem("cacheCircCoins", String(coins));
             }
@@ -84,9 +95,10 @@ const CBox = () => {
         await fetch(`${API_SERVER}/info/blockreward`)
             .then((response) => response.json())
             .then(d => {
-                setBlockReward(d.blockreward.toFixed(2))
-                localStorage.setItem("cacheBlockReward", d.blockreward.toFixed(2))
-
+                if (typeof d?.blockreward === "number") {
+                    setBlockReward(d.blockreward.toFixed(2))
+                    localStorage.setItem("cacheBlockReward", d.blockreward.toFixed(2))
+                }
             })
             .catch(err => console.log("Error", err))
     }

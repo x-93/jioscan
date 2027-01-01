@@ -225,19 +225,23 @@ function formatBlock(blk) {
       ? h.parentsByLevel[0].map(bytesToHex)
       : [];
   const txs = (blk.transactions || []).map(formatBlockTx);
+  const daaScore = h.daaScore ?? h.daa_score ?? 0;
+  const blueScore = h.blueScore ?? h.blue_score ?? 0;
+  const blueWork = h.blueWork ?? h.blue_work ?? 0;
+  const pruningPoint = h.pruningPoint ?? h.pruning_point;
   return {
     header: {
       version: h.version,
-      hashMerkleRoot: bytesToHex(h.hashMerkleRoot),
-      acceptedIdMerkleRoot: bytesToHex(h.acceptedIdMerkleRoot),
-      utxoCommitment: bytesToHex(h.utxoCommitment),
+      hashMerkleRoot: bytesToHex(h.hashMerkleRoot ?? h.hash_merkle_root),
+      acceptedIdMerkleRoot: bytesToHex(h.acceptedIdMerkleRoot ?? h.accepted_id_merkle_root),
+      utxoCommitment: bytesToHex(h.utxoCommitment ?? h.utxo_commitment),
       timestamp: String(h.timestamp || 0),
       bits: h.bits,
       nonce: String(h.nonce || 0),
-      daaScore: String(h.daaScore || 0),
-      blueWork: String(h.blueWork || 0),
-      blueScore: String(h.blueScore || 0),
-      pruningPoint: bytesToHex(h.pruningPoint),
+      daaScore: String(daaScore),
+      blueWork: String(blueWork),
+      blueScore: String(blueScore),
+      pruningPoint: bytesToHex(pruningPoint),
       parents: [{ parentHashes: parents }],
     },
     transactions: txs,
@@ -246,7 +250,7 @@ function formatBlock(blk) {
       difficulty: bitsToDifficulty(h.bits),
       selectedParentHash: parents[0] || "",
       transactionIds: txs.map((t) => t.verboseData.transactionId),
-      blueScore: String(h.blueScore || 0),
+      blueScore: String(blueScore),
       isChainBlock: true,
     },
     extra: {
@@ -325,8 +329,11 @@ async function fetchDagBlock(hashBytes) {
 }
 
 async function buildDagWindow(seedHashesBytes, maxLevels) {
+  if (!Array.isArray(seedHashesBytes) || seedHashesBytes.length === 0) {
+    return { blocks: [], edges: [], heightGroups: [] };
+  }
   const levels = Math.max(1, Math.min(maxLevels || 20, 60));
-  const maxBlocks = Math.min(levels * 4, 180);
+  const maxBlocks = Math.min(levels * 6, 240);
   const cacheKey = `${levels}:${seedHashesBytes.map(bytesToHex).join(",")}`;
   const now = Date.now();
   const cachedWindow = dagWindowCache.get(cacheKey);
@@ -348,9 +355,10 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
         const hashHex = bytesToHex(blk.header.hash);
         if (visited.has(hashHex)) continue;
         visited.set(hashHex, blk);
+        const parentsByLevel = blk.header.parentsByLevel || blk.header.parents_by_level;
         const directParents =
-          Array.isArray(blk.header.parentsByLevel) && blk.header.parentsByLevel[0]
-            ? blk.header.parentsByLevel[0]
+          Array.isArray(parentsByLevel) && parentsByLevel[0]
+            ? parentsByLevel[0]
             : [];
         for (const p of directParents) {
           const pHex = bytesToHex(p);
@@ -362,8 +370,8 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
     }
 
   const rawBlocks = Array.from(visited.values()).sort((a, b) => {
-    const ba = Number(a.header.blueScore || 0);
-    const bb = Number(b.header.blueScore || 0);
+    const ba = Number(a.header.blueScore ?? a.header.blue_score ?? 0);
+    const bb = Number(b.header.blueScore ?? b.header.blue_score ?? 0);
     if (ba !== bb) return ba - bb;
     return bytesToHex(a.header.hash).localeCompare(bytesToHex(b.header.hash));
   });
@@ -379,11 +387,12 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
   while (curHex && visited.has(curHex) && !vspcSet.has(curHex)) {
     vspcSet.add(curHex);
     const blk = visited.get(curHex);
+    const parentsByLevel = blk.header.parentsByLevel || blk.header.parents_by_level;
     const p0 =
-      Array.isArray(blk.header.parentsByLevel) &&
-      blk.header.parentsByLevel[0] &&
-      blk.header.parentsByLevel[0][0]
-        ? bytesToHex(blk.header.parentsByLevel[0][0])
+      Array.isArray(parentsByLevel) &&
+      parentsByLevel[0] &&
+      parentsByLevel[0][0]
+        ? bytesToHex(parentsByLevel[0][0])
         : null;
     curHex = p0;
   }
@@ -391,7 +400,7 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
   const heightGroupCounts = new Map();
   const blockHeightGroupIndex = new Map();
   for (const blk of rawBlocks) {
-    const h = Number(blk.header.blueScore || 0);
+    const h = Number(blk.header.blueScore ?? blk.header.blue_score ?? 0);
     const idx = heightGroupCounts.get(h) || 0;
     blockHeightGroupIndex.set(bytesToHex(blk.header.hash), idx);
     heightGroupCounts.set(h, idx + 1);
@@ -400,10 +409,11 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
   const blocks = rawBlocks.map((blk) => {
     const hashHex = bytesToHex(blk.header.hash);
     const id = hashToId.get(hashHex);
-    const height = Number(blk.header.blueScore || 0);
+    const height = Number(blk.header.blueScore ?? blk.header.blue_score ?? 0);
+    const parentsByLevel = blk.header.parentsByLevel || blk.header.parents_by_level;
     const directParents =
-      Array.isArray(blk.header.parentsByLevel) && blk.header.parentsByLevel[0]
-        ? blk.header.parentsByLevel[0]
+      Array.isArray(parentsByLevel) && parentsByLevel[0]
+        ? parentsByLevel[0]
         : [];
     const parentIds = directParents
       .map((p) => hashToId.get(bytesToHex(p)))
@@ -417,7 +427,7 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
       timestamp: Number(blk.header.timestamp || 0),
       parentIds,
       height,
-      daaScore: Number(blk.header.daaScore || 0),
+      daaScore: Number(blk.header.daaScore ?? blk.header.daa_score ?? 0),
       heightGroupIndex: blockHeightGroupIndex.get(hashHex) || 0,
       selectedParentId,
       color: isVspc ? "blue" : "gray",
@@ -448,8 +458,14 @@ async function buildDagWindow(seedHashesBytes, maxLevels) {
     .sort((a, b) => a[0] - b[0])
     .map(([height, size]) => ({ height, size }));
 
+  if (blocks.length === 0) {
+    dagWindowCache.delete(cacheKey);
+  }
   return { blocks, edges, heightGroups };
-  })();
+  })().catch((err) => {
+    dagWindowCache.delete(cacheKey);
+    throw err;
+  });
 
   dagWindowCache.set(cacheKey, { ts: now, promise: windowPromise });
   if (dagWindowCache.size > 32) {
@@ -463,6 +479,7 @@ module.exports = {
   bytesToHex,
   hexToBytes,
   bitsToDifficulty,
+  scriptToAddress,
   formatBlock,
   formatTx,
   buildDagWindow,

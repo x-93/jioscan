@@ -217,12 +217,16 @@ export default class Dag {
         const startedAt = performance.now();
         const currentTickId = this.currentTickId;
         this.resolveTickFunction();
-        this.currentTickFunction().then(() => {
-            if (!this.isStopped && this.currentTickId === currentTickId) {
-                const elapsed = performance.now() - startedAt;
-                this.scheduleNextTick(elapsed);
-            }
-        });
+        this.currentTickFunction()
+            .catch(() => {
+                this.isFetchFailingListener(true);
+            })
+            .finally(() => {
+                if (!this.isStopped && this.currentTickId === currentTickId) {
+                    const elapsed = performance.now() - startedAt;
+                    this.scheduleNextTick(elapsed);
+                }
+            });
 
         this.notifyIsTrackingChanged();
     }
@@ -279,8 +283,9 @@ export default class Dag {
         const blocksAndEdgesAndHeightGroups = await this.dataSource!.getBlocksBetweenHeights(startHeight, endHeight);
         this.isFetchFailingListener(!blocksAndEdgesAndHeightGroups);
 
-        // Exit early if the request failed
-        if (!blocksAndEdgesAndHeightGroups) {
+        // Exit early if the request failed or returned no blocks
+        if (!blocksAndEdgesAndHeightGroups || blocksAndEdgesAndHeightGroups.blocks.length === 0) {
+            this.isFetchFailingListener(true);
             return;
         }
         this.cacheBlockHashes(blocksAndEdgesAndHeightGroups.blocks);
@@ -305,8 +310,9 @@ export default class Dag {
         const blocksAndEdgesAndHeightGroups = await this.dataSource!.getBlockDAAScore(targetDAAScore, heightDifference);
         this.isFetchFailingListener(!blocksAndEdgesAndHeightGroups);
 
-        // Exit early if the request failed
-        if (!blocksAndEdgesAndHeightGroups) {
+        // Exit early if the request failed or returned no blocks
+        if (!blocksAndEdgesAndHeightGroups || blocksAndEdgesAndHeightGroups.blocks.length === 0) {
+            this.isFetchFailingListener(true);
             return;
         }
         this.cacheBlockHashes(blocksAndEdgesAndHeightGroups.blocks);
@@ -339,8 +345,9 @@ export default class Dag {
         const blocksAndEdgesAndHeightGroups = await this.dataSource!.getBlockHash(targetHash, heightDifference);
         this.isFetchFailingListener(!blocksAndEdgesAndHeightGroups);
 
-        // Exit early if the request failed
-        if (!blocksAndEdgesAndHeightGroups) {
+        // Exit early if the request failed or returned no blocks
+        if (!blocksAndEdgesAndHeightGroups || blocksAndEdgesAndHeightGroups.blocks.length === 0) {
+            this.isFetchFailingListener(true);
             return;
         }
         this.cacheBlockHashes(blocksAndEdgesAndHeightGroups.blocks);
@@ -383,8 +390,9 @@ export default class Dag {
         const blocksAndEdgesAndHeightGroups = await this.dataSource!.getHead(maxBlockAmountOnHalfTheScreen + heightDifference);
         this.isFetchFailingListener(!blocksAndEdgesAndHeightGroups);
 
-        // Exit early if the request failed
-        if (!blocksAndEdgesAndHeightGroups) {
+        // Exit early if the request failed or returned no blocks
+        if (!blocksAndEdgesAndHeightGroups || blocksAndEdgesAndHeightGroups.blocks.length === 0) {
+            this.isFetchFailingListener(true);
             return;
         }
         this.cacheBlockHashes(blocksAndEdgesAndHeightGroups.blocks);

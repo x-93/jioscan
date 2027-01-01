@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { App as JgiApp, dag } from "./App";
 import { ThemeTypeConst } from "./model/ThemeType";
 import { setTheme } from "./dag/Theme";
@@ -31,11 +32,10 @@ export default function DagPage() {
             style={{
                 position: "relative",
                 width: "100%",
-                height: "calc(100vh - 90px)",
+                height: "100vh",
                 minHeight: "640px",
                 background: dagTheme === ThemeTypeConst.DARK ? "#0f172a" : "#f8fafc",
                 overflow: "hidden",
-                borderTop: "1px solid #e2e8f0",
             }}
         >
             <div
@@ -58,6 +58,17 @@ export default function DagPage() {
                     color: dagTheme === ThemeTypeConst.DARK ? "#e2e8f0" : "#0f172a",
                 }}
             >
+                <Link
+                    to="/"
+                    style={{
+                        color: "inherit",
+                        textDecoration: "none",
+                        opacity: 0.85,
+                    }}
+                >
+                    ← Explorer
+                </Link>
+                <span style={{ opacity: 0.35 }}>|</span>
                 <span
                     style={{
                         width: "8px",

@@ -33,12 +33,12 @@ const BlockDAGBox = () => {
             localStorage.setItem("cacheVirtualDaaScore", dagRes.value.virtualDaaScore);
         }
         if (hashRes.status === "fulfilled" && typeof hashRes.value?.hashrate === "number") {
-            const h = hashRes.value.hashrate * 1e12;
+            const h = hashRes.value.hashrate;
             setHashrate(h);
             localStorage.setItem("cacheHashrate", String(h));
         }
         if (maxRes.status === "fulfilled" && typeof maxRes.value?.hashrate === "number") {
-            const mh = maxRes.value.hashrate * 1e12;
+            const mh = maxRes.value.hashrate;
             setMaxHashrate(mh);
             localStorage.setItem("cacheHashrateMax", String(mh));
             if (maxRes.value.blockheader?.timestamp) {
@@ -58,7 +58,7 @@ const BlockDAGBox = () => {
             try {
                 const hashrateMax = await getHashrateMax();
                 if (typeof hashrateMax?.hashrate === "number") {
-                    const mh = hashrateMax.hashrate * 1e12;
+                    const mh = hashrateMax.hashrate;
                     setMaxHashrate(mh);
                     localStorage.setItem("cacheHashrateMax", String(mh));
                     if (hashrateMax.blockheader?.timestamp) {
@@ -80,7 +80,7 @@ const BlockDAGBox = () => {
             localStorage.setItem("cacheVirtualDaaScore", metrics.virtualDaaScore);
         }
         if (typeof metrics.hashrate === "number") {
-            const h = metrics.hashrate * 1e12;
+            const h = metrics.hashrate;
             setHashrate(h);
             localStorage.setItem("cacheHashrate", String(h));
             if (h > maxHashrate) {

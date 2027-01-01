@@ -52,21 +52,27 @@ function Dashboard() {
 
         setShowLoadingModal(true);
 
-        if (v.length == 64) {
+        if (v.length === 64) {
             getBlock(v).then(
                 data => {
-                    if (data.detail == "Block not found") {
+                    if (data.detail === "Block not found" || data.error === "Block not found") {
                         navigate(`/txs/${v}`)
                     } else {
                         navigate(`/blocks/${v}`)
                     }
                 }
-            ).catch((err) => {
+            ).catch(() => {
+                navigate(`/txs/${v}`)
             })
-        }
-
-        if (v.startsWith(ADDRESS_PREFIX)) {
+        } else if (v.startsWith(ADDRESS_PREFIX) || v.startsWith("jio:") || v.startsWith("jiotest:")) {
             navigate(`/addresses/${v}`)
+        } else if (/^\d+$/.test(v)) {
+            fetch(`/api/blockByDaaScore/${v}`)
+                .then(r => (r.ok ? r.json() : null))
+                .then(data => {
+                    if (data?.hash) navigate(`/blocks/${data.hash}`)
+                })
+                .catch(() => {})
         }
 
         setShowLoadingModal(false);
@@ -81,6 +87,33 @@ function Dashboard() {
                 <Modal.Body className="d-flex flex-row justify-content-center" style={{ backgroundColor: "#181D30" }}>
                     <Spinner animation="border" variant="primary" size="xl" /></Modal.Body>
             </Modal>
+            <div className="etherscan-hero">
+                <Container className="webpage" fluid>
+                    <Row className="align-items-center g-3">
+                        <Col xs={12} lg={8}>
+                            <h1 className="etherscan-hero-title">The Jio Blockchain Explorer</h1>
+                            <Form onSubmit={search} className="etherscan-hero-search">
+                                <InputGroup>
+                                    <Form.Control
+                                        name="searchInput"
+                                        type="text"
+                                        placeholder="Search by Address / Txn Hash / Block Hash / DAA Score"
+                                    />
+                                    <Button type="submit">
+                                        <i className="fa fa-search" />
+                                    </Button>
+                                </InputGroup>
+                            </Form>
+                        </Col>
+                        <Col xs={12} lg={4} className="d-flex justify-content-lg-end">
+                            <Link to="/dag" className="live-dag-cta">
+                                <FaProjectDiagram />
+                                <span>Explore Live BlockDAG</span>
+                            </Link>
+                        </Col>
+                    </Row>
+                </Container>
+            </div>
             <div className="row2">
                 <Container className="secondRow webpage" fluid>
                     <div className="live-telemetry-bar mb-4">
@@ -108,10 +141,6 @@ function Dashboard() {
                                 </div>
                             </div>
                         </div>
-                        <Link to="/dag" className="live-dag-cta">
-                            <FaProjectDiagram />
-                            <span>Explore Live DAG</span>
-                        </Link>
                     </div>
                     <Row className="g-3">
                         <Col sm={12} md={6} xl={4} className="d-flex">

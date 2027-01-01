@@ -274,109 +274,128 @@ const AddressInfo = () => {
     //     </table>
     // </div> : <>Loading Address info <Spinner animation="border" role="status" /></>}
 
+    const prefixEnd = addr.indexOf(":") + 1;
+    const displayPrefix = prefixEnd > 0 ? addr.slice(0, prefixEnd) : ADDRESS_PREFIX;
+    const displayMiddle = prefixEnd > 0 ? addr.slice(prefixEnd, Math.max(prefixEnd, addr.length - 8)) : addr.slice(0, Math.max(0, addr.length - 8));
+    const displayTail = addr.slice(-8);
+
     return <div className="addressinfo-page">
-        <Container className="webpage addressinfo-box" fluid>
-            <Row>
-                <Col xs={12}>
-                    <div className="addressinfo-title d-flex flex-row align-items-end">address Overview
-                    </div>
-
-                </Col>
-            </Row>
-            <Row>
-                <Col md={12} className="mt-sm-4">
-
-                    <div className="addressinfo-header">Address{addressName ?
-                        <span className="address-name">{addressName ? addressName : ""}</span> : ""}</div>
-                    <div className="utxo-value-mono"><span
-                        class="addressinfo-color">{ADDRESS_PREFIX}</span>{addr.substring(6, addr.length - 8)}<span
-                            class="addressinfo-color">{addr.substring(addr.length - 8)}</span>
-                        <CopyButton size="2rem" text={addr} />
-                        <QrButton addr="{addr}" onClick={() => setShowQr(!showQr)} />
-
+        <Container className="webpage" fluid>
+            <div className="etherscan-addr-header">
+                <div className="etherscan-addr-identity">
+                    <span className="etherscan-addr-avatar">J</span>
+                    <div>
+                        <h1 className="etherscan-addr-title">
+                            Address
+                            {addressName ? <span className="badge bg-info text-dark ms-2">{addressName}</span> : null}
+                        </h1>
+                        <div className="d-flex align-items-center flex-wrap gap-2 mt-1">
+                            <span className="etherscan-addr-hash">
+                                <span className="addressinfo-color">{displayPrefix}</span>
+                                {displayMiddle}
+                                <span className="addressinfo-color">{displayTail}</span>
+                            </span>
+                            <CopyButton size="1.4rem" text={addr} />
+                            <QrButton addr={addr} onClick={() => setShowQr(!showQr)} />
+                        </div>
                         <div className="qr-code" ref={ref} hidden={!showQr} />
                     </div>
-                </Col>
+                </div>
+            </div>
 
+            <Row className="g-3 mb-4">
+                <Col xs={12} md={6}>
+                    <div className="etherscan-card">
+                        <div className="etherscan-card-title">Overview</div>
+                        <Row className="g-3">
+                            <Col xs={12} sm={6}>
+                                <div className="etherscan-stat-label">{JIO_UNIT} Balance</div>
+                                <div className="etherscan-stat-value">
+                                    {addressBalance !== undefined ? (
+                                        <span className="utxo-amount">{numberWithCommas(addressBalance / 100000000)} {JIO_UNIT}</span>
+                                    ) : (
+                                        <Spinner animation="border" size="sm" variant="primary" />
+                                    )}
+                                </div>
+                            </Col>
+                            <Col xs={12} sm={6}>
+                                <div className="etherscan-stat-label">{JIO_UNIT} Value</div>
+                                <div className="etherscan-stat-value">
+                                    ${numberWithCommas(((addressBalance || 0) / 100000000 * price).toFixed(2))}
+                                </div>
+                            </Col>
+                        </Row>
+                    </div>
+                </Col>
+                <Col xs={12} md={6}>
+                    <div className="etherscan-card">
+                        <div className="etherscan-card-title">More Info</div>
+                        <Row className="g-3">
+                            <Col xs={12} sm={6}>
+                                <div className="etherscan-stat-label">Transactions</div>
+                                <div className="etherscan-stat-value">
+                                    {txCount !== null ? (
+                                        <>
+                                            {txCountLimitExceeded && '>'}
+                                            {numberWithCommas(txCount)}
+                                        </>
+                                    ) : (
+                                        <Spinner animation="border" size="sm" variant="primary" />
+                                    )}
+                                    {errorLoadingUtxos && <BiGhost className="error-icon" />}
+                                </div>
+                            </Col>
+                            <Col xs={12} sm={6}>
+                                <div className="etherscan-stat-label">UTXOs</div>
+                                <div className="etherscan-stat-value">
+                                    {!loadingUtxos ? numberWithCommas(utxos.length) : <Spinner animation="border" size="sm" variant="primary" />}
+                                    {errorLoadingUtxos && <BiGhost className="error-icon" />}
+                                </div>
+                            </Col>
+                        </Row>
+                    </div>
+                </Col>
             </Row>
-            <Row>
-                <Col sm={6} md={4}>
-                    <div className="addressinfo-header mt-4">balance</div>
-                    <div className="utxo-value d-flex">
-                        {addressBalance !== undefined ?
-                            <div className="utxo-amount">+{numberWithCommas(addressBalance / 100000000)} {JIO_UNIT}</div> :
-                            <Spinner animation="border" variant="primary" />}</div>
-                </Col>
-                <Col sm={6} md={4}>
-                    <div className="addressinfo-header mt-4 ms-sm-5">UTXOs count</div>
-                    <div className="utxo-value ms-sm-5">{!loadingUtxos ? utxos.length :
-                        <Spinner animation="border" variant="primary" />}{errorLoadingUtxos &&
-                            <BiGhost className="error-icon" />}</div>
-                </Col>
-            </Row>
-            <Row>
-                <Col sm={6} md={4}>
-                    <div className="addressinfo-header addressinfo-header-border mt-4 mt-sm-4 pt-sm-4 me-sm-5">value
-                    </div>
-                    <div
-                        className="utxo-value">{numberWithCommas((addressBalance / 100000000 * price).toFixed(2))} USD
-                    </div>
-                </Col>
-                <Col sm={6} md={4}>
-                    <div
-                        className="addressinfo-header addressinfo-header-border mt-4 mt-sm-4 pt-sm-4 ms-sm-5">Transactions
-                        count
-                    </div>
-                    <div className="utxo-value ms-sm-5">
-                        {txCount !== null ? (
-                            <>
-                                {txCountLimitExceeded && '>'}
-                                {numberWithCommas(txCount)}
-                            </>
-                        ) : (
-                            <Spinner animation="border" variant="primary" />
-                        )}
-                        {errorLoadingUtxos && <BiGhost className="error-icon" />}
-                    </div>
-                </Col>
-            </Row>
+
+            <div className="etherscan-tabs">
+                <button
+                    type="button"
+                    className={`etherscan-tab-btn ${view === "transactions" ? "active" : ""}`}
+                    onClick={() => setView("transactions")}
+                >
+                    Transactions
+                    {txCount !== null && <span className="etherscan-tab-badge">{numberWithCommas(txCount)}</span>}
+                </button>
+                <button
+                    type="button"
+                    className={`etherscan-tab-btn ${view === "utxos" ? "active" : ""}`}
+                    onClick={() => setView("utxos")}
+                >
+                    UTXOs
+                    {!loadingUtxos && <span className="etherscan-tab-badge">{numberWithCommas(utxos.length)}</span>}
+                </button>
+            </div>
         </Container>
 
-        <Container className="webpage mt-4" fluid>
-            <Row>
-                <Col className="mt- d-flex flex-row">
-                    <Dropdown className="d-inline mx-2" onSelect={handleViewSwitch}>
-                        <Dropdown.Toggle id="dropdown-autoclose-true" variant="dark">
-                            Change View
-                        </Dropdown.Toggle>
-
-                        <Dropdown.Menu>
-                            <Dropdown.Item href="#">Transactions History</Dropdown.Item>
-                            <Dropdown.Item href="#">UTXOs</Dropdown.Item>
-                        </Dropdown.Menu>
-                    </Dropdown>
-
+        {view === "transactions" && <Container className="webpage addressinfo-box" fluid>
+            <Row className="border-bottom pb-3 mb-3 align-items-center">
+                <Col xs={12} md={6} className="d-flex flex-row align-items-center gap-3">
+                    <div className="utxo-title mb-0 pb-0">Transactions</div>
+                    <div className="d-flex flex-row align-items-center">
+                        <Toggle
+                            defaultChecked={localStorage.getItem('detailedView') === "true"}
+                            size={"1px"}
+                            icons={false}
+                            onChange={(e) => {
+                                setDetailedView(e.target.checked)
+                            }} />
+                        <span className="text-muted ms-2 small fw-semibold">Show details</span>
+                    </div>
                 </Col>
-            </Row>
-        </Container>
-
-        {view === "transactions" && <Container className="webpage addressinfo-box mt-4" fluid>
-            <Row className="border-bottom border-bottom-1">
-                <Col xs={6} className="d-flex flex-row align-items-center">
-                    <div className="utxo-title d-flex flex-row">Transactions History</div>
-                    <div className="ms-auto d-flex flex-row align-items-center"><Toggle
-                        defaultChecked={localStorage.getItem('detailedView') === "true"}
-                        size={"1px"}
-                        icons={false}
-                        onChange={(e) => {
-                            setDetailedView(e.target.checked)
-                        }} /><span className="text-light ms-2">Show details</span></div>
-                </Col>
-                <Col xs={12} md={6} className="d-flex flex-row justify-content-end ms-auto">
+                <Col xs={12} md={6} className="d-flex flex-row justify-content-md-end mt-2 mt-md-0">
                     {txCount !== null ?
                         <UtxoPagination active={activeTx} total={Math.ceil(txCount / 20)} setActive={setActiveTx} /> :
-                        <Spinner className="m-3" animation="border" variant="primary" />}
-
+                        <Spinner className="m-2" animation="border" size="sm" variant="primary" />}
                 </Col>
             </Row>
             {txCount === 0 && <Row className="utxo-value mt-3"><Col xs={12}>No transactions to show.</Col></Row>}
@@ -500,7 +519,7 @@ const AddressInfo = () => {
                         {/* </> : <Spinner className="m-3" animation="border" variant="primary" />} */}
 
                     </Col></Row>
-                // </> : <Spinner className="m-3" animation="border" variant="primary" />}
+            </> : <Spinner className="m-3" animation="border" variant="primary" />}
 
         </Container>}
         {view === "utxos" &&

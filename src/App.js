@@ -152,11 +152,12 @@ function App() {
 
 
     const closeMenuIfNeeded = () => {
-        if (document.getElementById("responsive-navbar-nav").classList.contains('show')) {
-            document.getElementsByClassName("navbar-toggler")[0].click()
+        if (document.getElementById("responsive-navbar-nav")?.classList.contains('show')) {
+            document.getElementsByClassName("navbar-toggler")[0]?.click()
         }
     }
 
+    const isJgiRoute = /^\/(dag|jgi)(\/|$)/i.test(location.pathname);
 
     //<Button variant="primary">Go!</Button>
     return (
@@ -166,8 +167,9 @@ function App() {
                     <MempoolContext.Provider value={{ mempool }}>
                         <LiveMetricsContext.Provider value={{ metrics: liveMetrics, isConnected }}>
                         <div className="big-page">
+                            {!isJgiRoute && (
                             <Navbar expand="md" bg="light" variant="light" sticky="top" id="navbar_top"
-                                className={location.pathname == "/" || location.pathname == "/dag" ? "" : "fixed-top"}>
+                                className={location.pathname == "/" ? "" : "fixed-top"}>
                                 <Container id="navbar-container" fluid>
                                     <div className="navbar-title">
                                         <Navbar.Brand>
@@ -217,6 +219,7 @@ function App() {
                                     </Navbar.Collapse>
                                 </Container>
                             </Navbar>
+                            )}
                             <Routes>
                                 <Route path="/" element={<Dashboard />} />
                                 <Route path="/blocks" element={<BlocksPage />} />
@@ -226,6 +229,8 @@ function App() {
                                 <Route path="/txs" element={<TxPage />} />
                                 <Route path="/txs/:id" element={<TransactionInfo />} />
                                 <Route path="/dag" element={<DagPage />} />
+                                <Route path="/jgi" element={<DagPage />} />
+                                <Route path="/jgi/*" element={<DagPage />} />
                                 <Route path="/network" element={<NetworkPage />} />
                                 <Route path="*" element={<NotFound />} />
                             </Routes>

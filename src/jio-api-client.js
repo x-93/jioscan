@@ -8,6 +8,16 @@ export async function getBlock(hash) {
     return fetchJson(`${API_BASE}blocks/${hash}?includeColor=true`);
 }
 
+export async function getBlocksList(limit = 25, before = "") {
+    const q = before ? `&before=${encodeURIComponent(before)}` : "";
+    return fetchJson(`${API_BASE}blocks?limit=${limit}${q}`);
+}
+
+export async function getTransactionsList(limit = 25, before = "") {
+    const q = before ? `&before=${encodeURIComponent(before)}` : "";
+    return fetchJson(`${API_BASE}transactions?limit=${limit}${q}`);
+}
+
 export async function getTransaction(hash, blockHash) {
     const queryParams = blockHash ? `?blockHash=${blockHash}` : '';
     return fetchJson(`${API_BASE}transactions/${hash}${queryParams}`);
